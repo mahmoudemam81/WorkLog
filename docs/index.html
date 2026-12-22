@@ -578,6 +578,7 @@ function saveForm(){
   const f = readForm();
   const msg = validateForm(f);
   const errBox = document.getElementById('fErr');
+  if (!errBox) return;                       // the form already closed (a double click) — nothing to save here
   if (msg) { errBox.style.display='block'; errBox.textContent = msg; window.scrollTo(0,0); return; }
   const hrs = Number(f.hoursRaw);
   const ed = state.editingId ? DB.orders.find(o=>o.id===state.editingId) : null;
@@ -1006,14 +1007,7 @@ function bindScreen(){
   if (fp) fp.addEventListener('change', ()=> addPhotos(fp.files, fp));
   on('[data-unphoto]', 'click', el=>{
     state.formPhotos.splice(Number(el.dataset.unphoto), 1);
-    const thumbs = document.getElementById('fThumbs');
-    if (thumbs) {
-      thumbs.innerHTML = (state.formPhotos||[]).map((p,i)=>'<div class="thumb"><img src="'+p+'" alt=""><button type="button" data-unphoto="'+i+'">×</button></div>').join('');
-      thumbs.querySelectorAll('[data-unphoto]').forEach(b=>b.addEventListener('click', ()=>{
-        state.formPhotos.splice(Number(b.dataset.unphoto),1); render();
-      }));
-    }
-    const c = document.getElementById('fPhotoCount'); if (c) c.textContent = (state.formPhotos||[]).length+' / 6 صور';
+    refreshThumbs();
   });
   on('[data-save]', 'click', ()=>saveForm());
   on('[data-cancel]', 'click', ()=>{ state.editingId=null; state.formPhotos=[]; state.formExec=[]; state.screen='home'; render(); });
@@ -1034,13 +1028,21 @@ function bindScreen(){
     if (!saveOrWarn()) { DB.equipment = kept; } render();
   });
   on('[data-exadd]', 'click', ()=>promptModal('إضافة منفذ','اسم المنفذ','', v=>{
-    DB.executors.push({id:uid('ex'), name:v});
+    const nm = String(v||'').trim();
+    if (!nm) return;
+    if (DB.executors.some(x=>String(x.name||'').trim()===nm)) { alert('الاسم موجود بالفعل.'); return; }
+    DB.executors.push({id:uid('ex'), name:nm});
     if (!saveOrWarn()) DB.executors.pop();
     render();
   }));
   on('[data-exedit]', 'click', el=>{
     const x = DB.executors.find(y=>y.id===el.dataset.exedit);
-    promptModal('تعديل منفذ','اسم المنفذ', x.name, v=>{ const old = x.name; x.name = v; if (!saveOrWarn()) x.name = old; render(); });
+    promptModal('تعديل منفذ','اسم المنفذ', x.name, v=>{
+      const nm = String(v||'').trim();
+      if (!nm) return;
+      if (DB.executors.some(y=>y.id!==x.id && String(y.name||'').trim()===nm)) { alert('الاسم موجود بالفعل.'); return; }
+      const old = x.name; x.name = nm; if (!saveOrWarn()) x.name = old; render();
+    });
   });
   on('[data-exdel]', 'click', el=>{
     const x = DB.executors.find(y=>y.id===el.dataset.exdel);
@@ -1110,6 +1112,18 @@ function readLogFilters(){
   state.logTo = v('lTo') || state.logTo;
   state.f = { eq: v('lEq'), type: v('lType'), status: v('lStatus'), exec: v('lExec'), q: v('lQ') };
 }
+function refreshThumbs(){
+  const thumbs = document.getElementById('fThumbs');
+  const cnt = document.getElementById('fPhotoCount');
+  if (thumbs) {
+    thumbs.innerHTML = (state.formPhotos||[]).map((p,i)=>'<div class="thumb"><img src="'+p+'" alt=""><button type="button" data-unphoto="'+i+'">×</button></div>').join('');
+    thumbs.querySelectorAll('[data-unphoto]').forEach(b=>b.addEventListener('click', ()=>{
+      state.formPhotos.splice(Number(b.dataset.unphoto),1);
+      refreshThumbs();
+    }));
+  }
+  if (cnt) cnt.textContent = (state.formPhotos||[]).length+' / 6 صور';
+}
 function addPhotos(files, input){
   state.formPhotos = state.formPhotos || [];
   const room = 6 - state.formPhotos.length;
@@ -1127,16 +1141,7 @@ function addPhotos(files, input){
         const c = document.createElement('canvas'); c.width=w; c.height=hh;
         c.getContext('2d').drawImage(img, 0, 0, w, hh);
         state.formPhotos.push(c.toDataURL('image/jpeg', 0.72));
-        const thumbs = document.getElementById('fThumbs');
-        if (thumbs) thumbs.innerHTML = state.formPhotos.map((p,i)=>'<div class="thumb"><img src="'+p+'" alt=""><button type="button" data-unphoto="'+i+'">×</button></div>').join('');
-        const cnt = document.getElementById('fPhotoCount');
-        if (cnt) cnt.textContent = state.formPhotos.length+' / 6 صور';
-        if (thumbs) thumbs.querySelectorAll('[data-unphoto]').forEach(b=>b.addEventListener('click', ()=>{
-          state.formPhotos.splice(Number(b.dataset.unphoto),1);
-          thumbs.innerHTML = state.formPhotos.map((p,i)=>'<div class="thumb"><img src="'+p+'" alt=""><button type="button" data-unphoto="'+i+'">×</button></div>').join('');
-          const c2 = document.getElementById('fPhotoCount'); if (c2) c2.textContent = state.formPhotos.length+' / 6 صور';
-          thumbs.querySelectorAll('[data-unphoto]').forEach(b2=>b2.addEventListener('click', ()=>b2.click()));
-        }));
+        refreshThumbs();
       };
       img.src = reader.result;
     };
@@ -1178,6 +1183,17 @@ function wireBanner(){
 function boot(){
   wireBanner();
   DB = loadDB();
+  // A second tab writing to the same storage must not silently overwrite what this
+  // tab already has in memory: pick the new data up instead of clobbering it later.
+  window.addEventListener('storage', (e)=>{
+    if (!e || e.key !== LS_KEY) return;
+    const modal = document.getElementById('modalRoot');
+    if (state.screen === 'new' || (modal && modal.children.length)) {
+      toast('البيانات اتغيرت من تاب تاني — حدّث الصفحة قبل الحفظ', 'err');
+      return;
+    }
+    DB = loadDB(); render(); toast('تم تحديث البيانات من تاب تاني');
+  });
   if (new URLSearchParams(location.search).get('demo') === '1') seedDemo();
   const hash = (location.hash||'').replace(/^#\/?/, '');
   if (TABS.some(t=>t[0]===hash)) state.screen = hash;

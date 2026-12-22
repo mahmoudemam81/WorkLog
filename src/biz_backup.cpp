@@ -91,3 +91,19 @@ bool biz::ValidateBackupFile(const wstring& path, wstring& err) {
     }
     return true;
 }
+
+// Puts the photo files that were saved beside a backup back into data\photos, so a
+// restore on a fresh folder (a new machine, a new flash drive) brings the images
+// with it and not only the database rows.
+bool biz::RestoreBackupPhotos(const wstring& backupPath, wstring& err) {
+    wstring folder = ExeFolder();
+    wstring photos = JoinPath(JoinPath(folder, L"data"), L"photos");
+    wstring target = backupPath;
+    size_t dot = target.find_last_of(L'.');
+    if (dot != wstring::npos) target = target.substr(0, dot);
+    wstring from = target + L"-photos";
+    if (GetFileAttributesW(from.c_str()) == INVALID_FILE_ATTRIBUTES) return true;  // this backup carried no photos
+    if (!EnsureFolder(photos)) { err = L"تعذر إنشاء مجلد الصور."; return false; }
+    if (!CopyFolderContents(from, photos)) { err = L"تعذر نسخ الصور من النسخة الاحتياطية."; return false; }
+    return true;
+}

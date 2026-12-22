@@ -40,6 +40,7 @@ bool OpenInBrowser(const wstring& htmlPath, wstring& err);
 // ---- backup
 bool ExportBackup(Db& db, const wstring& path, wstring& err);
 bool ValidateBackupFile(const wstring& path, wstring& err);
+bool RestoreBackupPhotos(const wstring& backupPath, wstring& err);
 
 // ---- helpers
 wstring SqlQuote(const wstring& v);

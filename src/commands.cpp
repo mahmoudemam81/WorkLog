@@ -654,7 +654,10 @@ void ActRestore() {
     wstring folder = JoinPath(ExeFolder(), L"backups");
     EnsureFolder(folder);
     wstring safety = JoinPath(folder, L"pre-restore-" + TimestampForFile() + L".db");
-    CopyFileW(a.dbPath.c_str(), safety.c_str(), TRUE);
+    if (!CopyFileW(a.dbPath.c_str(), safety.c_str(), TRUE)) {
+        ErrorBox(L"تعذر أخذ نسخة الأمان — تم إلغاء الاستعادة، والبيانات الحالية زي ما هي.");
+        return;
+    }
     a.db.Close();
     if (!CopyFileW(path.c_str(), a.dbPath.c_str(), FALSE)) {
         ErrorBox(L"تعذر استبدال ملف قاعدة البيانات.");
@@ -664,13 +667,17 @@ void ActRestore() {
     }
     wstring notice;
     if (!a.db.Open(a.dbPath, err, notice)) { ErrorBox(err); return; }
+    // the images saved beside the backup go back to data\photos as well
+    wstring photoErr;
+    biz::RestoreBackupPhotos(path, photoErr);
     a.eqId.clear();
     LoadAllLists();
     LoadHome();
     LoadSettings();
     SetStatus(L"تمت استعادة النسخة الاحتياطية.");
     InvalidateRect(a.hwnd, nullptr, FALSE);
-    InfoBox(L"تمت الاستعادة. نسخة الأمان: " + safety);
+    if (!photoErr.empty()) InfoBox(L"تمت الاستعادة. نسخة الأمان: " + safety + L"\n\nتحذير: " + photoErr);
+    else InfoBox(L"تمت الاستعادة. نسخة الأمان: " + safety + L"\nوالصور رجعت مع القاعدة.");
 }
 
 // ---------------- command dispatch ----------------
