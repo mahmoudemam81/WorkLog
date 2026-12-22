@@ -21,7 +21,7 @@ void LoadHome() {
         SetStatus(err);
         return;
     }
-    if (!a.db.DayStats(a.homeDate, a.homeStats, err)) SetStatus(err);
+    if (!a.db.GetDayStats(a.homeDate, a.homeStats, err)) SetStatus(err);
     if (!a.db.GetDayNote(a.homeDate, a.homeNote, err)) SetStatus(err);
 }
 

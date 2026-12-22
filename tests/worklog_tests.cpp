@@ -286,7 +286,7 @@ static void T12_DayStats() {
         biz::SaveOrder(f.db, in, f.err, f.msg);
     }
     DayStats st;
-    f.db.DayStats(L"2026-12-22", st, f.err);
+    f.db.GetDayStats(L"2026-12-22", st, f.err);
     Check(st.total == 3 && st.done == 1 && st.running == 1 && st.stopped == 1,
           L"12) كروت اليوم: 3 أعمال (1 مكتمل، 1 جارٍ، 1 متوقف)",
           Fmt(L"total=%d done=%d running=%d stopped=%d", st.total, st.done, st.running, st.stopped));

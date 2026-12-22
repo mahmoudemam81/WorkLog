@@ -81,6 +81,9 @@ const char* kSchema =
     "CREATE TABLE IF NOT EXISTS AuditLog ("
     "  Id INTEGER PRIMARY KEY AUTOINCREMENT, CreatedAt TEXT NOT NULL, Action TEXT NOT NULL, Detail TEXT);";
 
+// Bumped only when an additive schema change is added to EnsureSchemaExtras.
+static const wchar_t* kSchemaVersion = L"1";
+
 }  // namespace
 
 static bool FileExistsW(const wstring& p) {
@@ -560,11 +563,11 @@ bool Db::UpdateOrder(const WorkOrder& o, wstring& err) {
 
 static wstring OrderSelect() {
     return wstring(
-        "SELECT w.Id, w.Number, w.WorkDate, COALESCE(w.Shift,''), w.Status, w.EquipmentId,"
-        " COALESCE(e.Name,'—'), w.WorkType, COALESCE(w.Description,''), COALESCE(w.StopReason,''),"
-        " w.Hours, w.IsDeleted,"
-        " (SELECT COUNT(*) FROM WorkOrderPhotos p WHERE p.WorkOrderId=w.Id)"
-        " FROM WorkOrders w LEFT JOIN Equipment e ON e.Id=w.EquipmentId");
+        L"SELECT w.Id, w.Number, w.WorkDate, COALESCE(w.Shift,''), w.Status, w.EquipmentId,"
+        L" COALESCE(e.Name,'—'), w.WorkType, COALESCE(w.Description,''), COALESCE(w.StopReason,''),"
+        L" w.Hours, w.IsDeleted,"
+        L" (SELECT COUNT(*) FROM WorkOrderPhotos p WHERE p.WorkOrderId=w.Id)"
+        L" FROM WorkOrders w LEFT JOIN Equipment e ON e.Id=w.EquipmentId");
 }
 
 static WorkOrder RowToOrder(Stmt& s) {
@@ -623,7 +626,7 @@ bool Db::SetOrderDeleted(const wstring& id, bool deleted, wstring& err) {
     return true;
 }
 
-bool Db::DayStats(const wstring& date, DayStats& out, wstring& err) {
+bool Db::GetDayStats(const wstring& date, DayStats& out, wstring& err) {
     out = DayStats();
     Stmt s(db_, "SELECT COUNT(*), SUM(Status=?2), SUM(Status=?3), SUM(Status=?4) FROM WorkOrders"
                 " WHERE WorkDate=?1 AND IsDeleted=0");

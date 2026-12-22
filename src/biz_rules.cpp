@@ -11,7 +11,7 @@ wstring Num(double v) { return FormatNum(v, 2); }
 
 // Records the old value of every field that changed. Stored only: the interface
 // never shows this history, by the user's explicit request.
-bool LogChanges(Db& db, const WorkOrder& before, const OrderInput& after,
+bool LogChanges(Db& db, const WorkOrder& before, const biz::OrderInput& after,
                 const wstring& newEquipmentName,
                 const wstring& oldExecutors, const wstring& newExecutors, wstring& err) {
     struct Pair { const wchar_t* field; wstring a, b; };

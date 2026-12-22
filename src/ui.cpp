@@ -7,14 +7,14 @@ namespace ui {
 
 // ---------------- palette (all values come from theme.h) ----------------
 
-const Theme* T = &kThemeHighContrast;
+const Theme* T = &kThemeFormat7;
 Color kBg, kCard, kText, kMuted, kPrimary, kPrimaryHover, kBorder, kFieldBorder;
 Color kRowSep, kHover, kSel, kAltRow, kHeaderBg, kHeaderText, kHeaderSub;
 Color kTableHeadBg, kTableHeadText, kStatusText, kDisabledBg, kDisabledText;
 Color kGreen, kRed, kHintBg, kHintText, kGhostHover, kDangerSoftBg, kDangerSoftBorder;
 
 void ApplyTheme(int index) {
-    if (index < 0 || index >= kThemeCount) index = ATT_THEME_DEFAULT;
+    if (index < 0 || index >= kThemeCount) index = WL_THEME_DEFAULT;
     T = kThemes[index];
     kBg = T->bg; kCard = T->card; kText = T->text; kMuted = T->muted;
     kPrimary = T->primary; kPrimaryHover = T->primaryHover; kBorder = T->border;
@@ -240,7 +240,17 @@ int TabAt(int x, int y) {
 }
 
 void DrawButton(Graphics& g, const Button& b, bool hot) {
-    if (b.kind == 4) return;
+    if (b.kind == 4) {
+        // combo box: a field that shows the current value and opens a list
+        FillRound(g, b.r, S(8), hot ? kHover : kCard);
+        StrokeRound(g, b.r, S(8), kFieldBorder, 1.0f);
+        DrawStr(g, b.label, Rect(b.r.x + S(10), b.r.y, b.r.w - S(42), b.r.h), A().fBody, kText, AL_RIGHT);
+        int cx = b.r.x + S(20), cy = b.r.y + b.r.h / 2;
+        Pen pen(kMuted, 1.6f);
+        g.DrawLine(&pen, cx - S(5), cy - S(3), cx, cy + S(3));
+        g.DrawLine(&pen, cx, cy + S(3), cx + S(5), cy - S(3));
+        return;
+    }
     Color fill, text, border;
     if (b.kind == 0) {
         fill = b.enabled ? (hot ? kPrimaryHover : kPrimary) : kDisabledBg;
@@ -407,16 +417,14 @@ void DrawContent(Graphics& g) {
     switch (a.screen) {
     case SC_HOME: DrawHome(g); break;
     case SC_NEW: DrawNewOrder(g); break;
-    case SC_ATTENDANCE: DrawAttendance(g); break;
-    case SC_LEAVES: DrawLeaves(g); break;
-    case SC_PERMISSIONS: DrawPermissions(g); break;
+    case SC_LOG: DrawLog(g); break;
+    case SC_EQUIPMENT: DrawEquipment(g); break;
+    case SC_SETTINGS: DrawSettings(g); break;
     case SC_REPORTS: DrawReports(g); break;
-    case SC_BACKUP: DrawBackup(g); break;
     default: break;
     }
     g.Restore(st);
     for (size_t i = 0; i < a.buttons.size(); i++) {
-        if (a.buttons[i].kind == 4) continue;
         DrawButton(g, a.buttons[i], a.buttons[i].id == a.hotButton);
     }
 }
@@ -616,14 +624,13 @@ void SaveScreenshots(const wstring& folder) {
     EnsureFolder(folder);
     for (int i = 0; i < SC_COUNT; i++) {
         Navigate(i);
-        // select the first log row so the diagnostic shot shows the selection
-        if (i == SC_LEAVES && a.leaveSel < 0 && !a.leaves.empty()) {
-            a.leaveSel = 0;
-            LayoutScreen(SC_LEAVES);
+        if (i == SC_LOG && a.logSel < 0 && !a.logRows.empty()) {
+            a.logSel = 0;
+            LayoutScreen(SC_LOG);
         }
-        if (i == SC_PERMISSIONS && a.permSel < 0 && !a.perms.empty()) {
-            a.permSel = 0;
-            LayoutScreen(SC_PERMISSIONS);
+        if (i == SC_HOME && a.homeSel < 0 && !a.homeOrders.empty()) {
+            a.homeSel = 0;
+            LayoutScreen(SC_HOME);
         }
         RenderScreenToPng(JoinPath(folder, Fmt(L"screen-%d.png", i + 1)));
     }

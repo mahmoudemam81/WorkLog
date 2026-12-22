@@ -52,7 +52,7 @@ public:
                     const wstring& workType, const wstring& status, const wstring& executorId,
                     const wstring& search, bool deletedOnly, vector<WorkOrder>& out, wstring& err);
     bool SetOrderDeleted(const wstring& id, bool deleted, wstring& err);
-    bool DayStats(const wstring& date, DayStats& out, wstring& err);
+    bool GetDayStats(const wstring& date, DayStats& out, wstring& err);
     bool OrderNumbersForDate(const wstring& date, vector<wstring>& out, wstring& err);
     bool SetOrderExecutors(const wstring& orderId, const vector<wstring>& ids, wstring& err);
     bool OrderExecutors(const wstring& orderId, vector<wstring>& ids, vector<wstring>& names, wstring& err);
