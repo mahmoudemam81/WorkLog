@@ -389,10 +389,10 @@ void DrawFrame(Graphics& g) {
     if (a.screen == SC_HOME && IsIsoDate(a.homeDate)) headerDate = a.homeDate;
     else if (a.screen == SC_NEW && IsIsoDate(a.formDate)) headerDate = a.formDate;
     else if (a.screen == SC_REPORTS && IsIsoDate(a.repDate)) headerDate = a.repDate;
-    Rect dateR(pad, S(16), S(320), S(18));
+    // One unified date line, same Arabic format as every date field in the app.
+    // The old small ISO line ("2026-12-22 (الثلاثاء)") is gone for good.
+    Rect dateR(pad, S(22), S(360), S(22));
     DrawStr(g, ArabicLongDate(headerDate), dateR, a.fBold, kHeaderText, AL_LEFT);
-    Rect dateSub(pad, S(34), S(320), S(18));
-    DrawStr(g, DateWithDay(headerDate), dateSub, a.fSmall, kHeaderSub, AL_LEFT);
 
     // tabs
     FillRect(g, Rect(0, g_headerH, a.width, g_tabsH), kHeaderBg);
