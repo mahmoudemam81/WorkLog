@@ -45,7 +45,7 @@ std::string WithBom(const std::string& s) {
 bool biz::BuildDailyReport(Db& db, const wstring& date, ReportData& out, wstring& err) {
     out = ReportData();
     out.title = L"تقرير الأعمال اليومي";
-    out.subtitle = Fmt(L"%s — محطة أبو قير", DateWithDay(date).c_str());
+    out.subtitle = Fmt(L"%s — محطة أبوقير الجديدة · إدارة GIS", DateWithDay(date).c_str());
     out.headers.push_back(L"رقم العمل");
     out.headers.push_back(L"المعدة");
     out.headers.push_back(L"نوع العمل");

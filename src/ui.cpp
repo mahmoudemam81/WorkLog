@@ -374,7 +374,7 @@ void DrawFrame(Graphics& g) {
     Rect titleR(a.width - pad - S(520), S(10), S(520), S(26));
     DrawStr(g, L"سجل الأعمال اليومية", titleR, a.fTitle, C(255, 255, 255), AL_RIGHT);
     Rect subR(a.width - pad - S(520), S(34), S(520), S(20));
-    DrawStr(g, L"محطة أبو قير — نسخة سطح المكتب", subR, a.fSmall, kHeaderSub, AL_RIGHT);
+    DrawStr(g, L"محطة أبوقير الجديدة · إدارة GIS — نسخة سطح المكتب", subR, a.fSmall, kHeaderSub, AL_RIGHT);
     // left side: the date in context — the selected attendance date on that screen,
     // today everywhere else
     wstring headerDate = TodayIso();
@@ -522,7 +522,7 @@ bool Start(HINSTANCE inst, const wstring& dataFolder, bool showWindow) {
     if (w < S(900)) w = S(900);
     if (h < S(620)) h = S(620);
 
-    a.hwnd = CreateWindowExW(0, L"WorkLogNativeMain", L"سجل الأعمال اليومية — محطة أبو قير",
+    a.hwnd = CreateWindowExW(0, L"WorkLogNativeMain", L"سجل الأعمال اليومية — محطة أبوقير الجديدة · إدارة GIS",
                              WS_OVERLAPPEDWINDOW, (sw - w) / 2, (sh - h) / 2, w, h,
                              nullptr, nullptr, inst, nullptr);
     if (!a.hwnd) return false;
