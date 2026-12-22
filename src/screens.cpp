@@ -7,8 +7,8 @@ namespace ui {
 // ---------------- shared layout state ----------------
 namespace {
 Rect g_content;
-Rect g_homeDate, g_homeDay, g_homeCards[4], g_homeTable;
-Rect g_newCard, g_newRows[6], g_newDesc, g_newStop, g_newPhotos, g_newDay;
+Rect g_homeDate, g_homeCards[4], g_homeTable;
+Rect g_newCard, g_newRows[6], g_newDesc, g_newStop, g_newPhotos;
 Rect g_logTable, g_logFromRect, g_logToRect;
 Rect g_eqPicker, g_eqCard, g_eqStats[3], g_eqTable;
 Rect g_setEquipTable, g_setExecTable, g_setShiftTable;
@@ -76,10 +76,10 @@ void LayoutScreen(int screen) {
     case SC_HOME: {
         int y = c.y;
         AddButton(ID_HOME_PREV, Rect(c.right() - S(34), y, S(34), bh), L"›", 1);
-        AddField(ID_HOME_DATE, Rect(c.right() - S(34) - gap - S(130), y, S(130), bh), a.homeDate);
-        g_homeDay = Rect(c.right() - S(34) - gap - S(130) - gap - S(120), y, S(120), bh);
-        AddButton(ID_HOME_NEXT, Rect(g_homeDay.x - gap - S(34), y, S(34), bh), L"‹", 1);
-        int x = g_homeDay.x - gap - S(34);
+        AddButton(ID_HOME_DATE, Rect(c.right() - S(34) - gap - S(240), y, S(240), bh),
+                  ArabicLongDate(a.homeDate), 5);
+        AddButton(ID_HOME_NEXT, Rect(c.right() - S(34) - gap - S(240) - gap - S(34), y, S(34), bh), L"‹", 1);
+        int x = c.right() - S(34) - gap - S(240) - gap - S(34);
         AddButton(ID_HOME_TODAY, Rect(x - gap - S(80), y, S(80), bh), L"اليوم", 3);
         int x2 = x - gap - S(80);
         AddButton(ID_HOME_NEW, Rect(x2 - gap - S(130), y, S(130), bh), L"تسجيل عمل", 0);
@@ -121,8 +121,8 @@ void LayoutScreen(int screen) {
 
         // right column
         g_newRows[0] = Rect(rightCol, top, colW, rowH);
-        AddField(ID_NEW_DATE, Rect(g_newRows[0].x, g_newRows[0].y + S(20), S(140), bh), a.formDate);
-        g_newDay = Rect(g_newRows[0].x + S(150), g_newRows[0].y + S(20), colW - S(150), bh);
+        AddButton(ID_NEW_DATE, Rect(g_newRows[0].x, g_newRows[0].y + S(20), S(250), bh),
+                  ArabicLongDate(a.formDate), 5);
         g_newRows[1] = Rect(rightCol, top + rowH, colW, rowH);
         AddButton(ID_NEW_SHIFT, Rect(g_newRows[1].x, g_newRows[1].y + S(20), colW, bh),
                   a.formShift.empty() ? L"اختر الوردية" : a.formShift, 4);
@@ -160,8 +160,8 @@ void LayoutScreen(int screen) {
     case SC_LOG: {
         int y = c.y;
         int w1 = (c.w - gap * 3) / 4;
-        AddField(ID_LOG_FROM, Rect(c.right() - w1, y + S(20), w1, bh), a.logFrom);
-        AddField(ID_LOG_TO, Rect(c.right() - w1 * 2 - gap, y + S(20), w1, bh), a.logTo);
+        AddButton(ID_LOG_FROM, Rect(c.right() - w1, y + S(20), w1, bh), ArabicLongDate(a.logFrom), 5);
+        AddButton(ID_LOG_TO, Rect(c.right() - w1 * 2 - gap, y + S(20), w1, bh), ArabicLongDate(a.logTo), 5);
         g_logFromRect = Rect(c.right() - w1, y + S(20), w1, bh);
         g_logToRect = Rect(c.right() - w1 * 2 - gap, y + S(20), w1, bh);
         AddButton(ID_LOG_EQUIP, Rect(c.right() - w1 * 3 - gap * 2, y + S(20), w1, bh), L"كل المعدات", 4);
@@ -256,9 +256,10 @@ void LayoutScreen(int screen) {
     case SC_REPORTS: {
         int y = c.y;
         AddButton(ID_REP_PREV, Rect(c.right() - S(34), y, S(34), bh), L"›", 1);
-        AddField(ID_REP_DATE, Rect(c.right() - S(34) - gap - S(130), y, S(130), bh), a.repDate);
-        AddButton(ID_REP_NEXT, Rect(c.right() - S(34) - gap - S(130) - gap - S(34), y, S(34), bh), L"‹", 1);
-        int x = c.right() - S(34) - gap - S(130) - gap - S(34);
+        AddButton(ID_REP_DATE, Rect(c.right() - S(34) - gap - S(240), y, S(240), bh),
+                  ArabicLongDate(a.repDate), 5);
+        AddButton(ID_REP_NEXT, Rect(c.right() - S(34) - gap - S(240) - gap - S(34), y, S(34), bh), L"‹", 1);
+        int x = c.right() - S(34) - gap - S(240) - gap - S(34);
         AddButton(ID_REP_TODAY, Rect(x - gap - S(80), y, S(80), bh), L"اليوم", 3);
         AddButton(ID_REP_PRINT, Rect(c.x, y, S(90), bh), L"طباعة", 3);
         AddButton(ID_REP_CSV, Rect(c.x + S(90) + gap, y, S(110), bh), L"تصدير CSV", 3);
@@ -283,7 +284,6 @@ void LayoutScreen(int screen) {
 // ---------------- screens ----------------
 void DrawHome(Graphics& g) {
     App& a = A();
-    DrawStr(g, L"(" + ArabicDayName(a.homeDate) + L")", g_homeDay, a.fBody, kText, AL_CENTER);
 
     DrawStatCard(g, g_homeCards[0], L"أعمال اليوم", FormatInt(a.homeStats.total), kPrimary);
     DrawStatCard(g, g_homeCards[1], L"مكتملة", FormatInt(a.homeStats.done), kGreen);
@@ -336,7 +336,6 @@ void DrawNewOrder(Graphics& g) {
     for (int i = 0; i < 6; i++) {
         DrawLabel(g, labels[i], Rect(g_newRows[i].x, g_newRows[i].y, g_newRows[i].w, S(18)));
     }
-    DrawStr(g, L"(" + ArabicDayName(a.formDate) + L")", g_newDay, a.fBody, kText, AL_CENTER);
     DrawLabel(g, L"وصف العمل", Rect(g_newDesc.x, g_newDesc.y, g_newDesc.w, S(18)));
     DrawLabel(g, a.formStatus == kStatusStopped ? L"سبب التوقف (مطلوب مع حالة «متوقف»)" : L"سبب التوقف (بيتطلب بس مع «متوقف»)",
               Rect(g_newStop.x, g_newStop.y, g_newStop.w, S(18)));

@@ -240,6 +240,14 @@ int TabAt(int x, int y) {
 }
 
 void DrawButton(Graphics& g, const Button& b, bool hot) {
+    if (b.kind == 5) {
+        // the one date field: the whole «الثلاثاء 22 ديسمبر 2026» sits inside the box
+        FillRound(g, b.r, S(8), hot ? kHover : kCard);
+        StrokeRound(g, b.r, S(8), kFieldBorder, 1.0f);
+        Gdiplus::Font* f = b.label.size() > 18 ? A().fSmall : A().fBody;
+        DrawStr(g, b.label, Rect(b.r.x + S(12), b.r.y, b.r.w - S(24), b.r.h), f, kText, AL_CENTER);
+        return;
+    }
     if (b.kind == 4) {
         // combo box: a field that shows the current value and opens a list
         FillRound(g, b.r, S(8), hot ? kHover : kCard);

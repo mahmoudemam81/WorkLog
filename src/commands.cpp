@@ -692,11 +692,55 @@ void RunCommand(int id) {
         SetFieldValue(ID_HOME_DATE, a.homeDate);
         LoadHome(); LayoutScreen(SC_HOME); InvalidateRect(a.hwnd, nullptr, FALSE);
         break;
+    case ID_HOME_DATE: {
+        wstring v = a.homeDate;
+        if (!ShowInputBox(a.hwnd, L"تاريخ اليوم — اكتبه بصيغة 2026-12-22", v)) break;
+        v = Trim(v);
+        if (!IsIsoDate(v)) { ErrorBox(L"صيغة التاريخ لازم تكون سنة-شهر-يوم، مثال 2026-12-22."); break; }
+        a.homeDate = v;
+        LoadHome();
+        LayoutScreen(SC_HOME);
+        InvalidateRect(a.hwnd, nullptr, FALSE);
+        break;
+    }
     case ID_HOME_NEW: ActNewOrder(); break;
     case ID_HOME_NOWORK: ActMarkDayNoWork(); break;
     case ID_HOME_PRINT: ActHomePrint(); break;
     case ID_HOME_CSV: ActHomeCsv(); break;
 
+    case ID_NEW_DATE: {
+        wstring v = a.formDate;
+        if (!ShowInputBox(a.hwnd, L"تاريخ العمل — اكتبه بصيغة 2026-12-22", v)) break;
+        v = Trim(v);
+        if (!IsIsoDate(v)) { ErrorBox(L"صيغة التاريخ لازم تكون سنة-شهر-يوم، مثال 2026-12-22."); break; }
+        a.formDate = v;
+        LayoutScreen(SC_NEW);
+        InvalidateRect(a.hwnd, nullptr, FALSE);
+        break;
+    }
+    case ID_LOG_FROM:
+    case ID_LOG_TO: {
+        wstring v = (id == ID_LOG_FROM) ? a.logFrom : a.logTo;
+        if (!ShowInputBox(a.hwnd, L"تاريخ الفلتر — اكتبه بصيغة 2026-12-22", v)) break;
+        v = Trim(v);
+        if (!IsIsoDate(v)) { ErrorBox(L"صيغة التاريخ لازم تكون سنة-شهر-يوم، مثال 2026-12-22."); break; }
+        if (id == ID_LOG_FROM) a.logFrom = v; else a.logTo = v;
+        LoadLog();
+        LayoutScreen(SC_LOG);
+        InvalidateRect(a.hwnd, nullptr, FALSE);
+        break;
+    }
+    case ID_REP_DATE: {
+        wstring v = a.repDate;
+        if (!ShowInputBox(a.hwnd, L"تاريخ التقرير — اكتبه بصيغة 2026-12-22", v)) break;
+        v = Trim(v);
+        if (!IsIsoDate(v)) { ErrorBox(L"صيغة التاريخ لازم تكون سنة-شهر-يوم، مثال 2026-12-22."); break; }
+        a.repDate = v;
+        LoadReport();
+        LayoutScreen(SC_REPORTS);
+        InvalidateRect(a.hwnd, nullptr, FALSE);
+        break;
+    }
     case ID_NEW_SHIFT: {
         vector<wstring> items = a.shifts;
         if (items.empty()) items.push_back(L"صباحية A");
