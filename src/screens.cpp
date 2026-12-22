@@ -526,10 +526,8 @@ void DrawSettings(Graphics& g) {
 
 void DrawReports(Graphics& g) {
     App& a = A();
-    DrawStr(g, a.report.title, Rect(g_content.x, g_content.y - S(2), g_content.w, S(22)),
-            a.fBold, kText, AL_RIGHT);
-    DrawStr(g, a.report.subtitle, Rect(g_content.x, g_content.y + S(22), g_content.w, S(20)),
-            a.fSmall, kMuted, AL_RIGHT);
+    // Title/subtitle are carried by the printed report; on screen the toolbar row
+    // already holds the date field, so drawing them here overlaps it.
     a.table.rowCount = (int)a.report.rows.size();
     a.table.Clamp();
     DrawTableCard(g, a.table);
