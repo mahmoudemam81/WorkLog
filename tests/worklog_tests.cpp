@@ -1,6 +1,7 @@
 // Unit tests for the daily work log rules. They link against the same db.cpp and
 // biz_rules.cpp the application uses, and run on a throw-away database.
 #include "../src/business.h"
+#include "sqlite3.h"
 #include <cstdio>
 
 static int g_pass = 0;
@@ -339,6 +340,48 @@ static void T13_ReopenKeepsData() {
               equipAfter, (int)same));
 }
 
+// 14) a database held by another program (antivirus, a backup tool) must be
+//     reported as busy, not as a missing equipment row
+static void T14_BusyDatabase() {
+    wchar_t tmp[MAX_PATH];
+    if (!GetTempPathW(MAX_PATH, tmp)) { Check(false, L"14) مجلد مؤقت"); return; }
+    wstring dir = JoinPath(wstring(tmp), L"wl_busy_" + NewId());
+    if (!EnsureFolder(dir)) { Check(false, L"14) إنشاء مجلد الاختبار"); return; }
+    wstring path = JoinPath(dir, L"worklog.db");
+    wstring err, notice;
+    Db db;
+    if (!db.Open(path, err, notice)) { Check(false, L"14) إنشاء قاعدة ملف", err); return; }
+    vector<Equipment> eq;
+    db.LoadEquipment(eq, err);
+    if (eq.empty()) { Check(false, L"14) قائمة المعدات"); db.Close(); return; }
+
+    // another connection holds the file exclusively, the way a backup tool would
+    sqlite3* other = nullptr;
+    sqlite3_open(WToUtf8(path).c_str(), &other);
+    sqlite3_exec(other, "PRAGMA busy_timeout=0; BEGIN EXCLUSIVE;", nullptr, nullptr, nullptr);
+
+    biz::OrderInput in;
+    in.date = L"2026-12-22";
+    in.shift = L"ليلية";
+    in.status = kStatusDone;
+    in.equipmentId = eq[0].id;
+    in.workType = kTypePreventive;
+    in.description = L"محاولة حفظ والقاعدة مشغولة";
+    in.hours = 1;
+    wstring e2, m2;
+    bool saved = biz::SaveOrder(db, in, e2, m2);
+
+    sqlite3_exec(other, "ROLLBACK;", nullptr, nullptr, nullptr);
+    sqlite3_close(other);
+    db.Close();
+
+    bool busyMessage = e2.find(L"مشغولة") != wstring::npos;
+    bool wrongMessage = m2.find(L"المعدة غير موجودة") != wstring::npos;
+    Check(!saved && busyMessage && !wrongMessage,
+          L"14) قاعدة مشغولة: رسالة واضحة إن القاعدة مشغولة، مش «المعدة غير موجودة»",
+          e2.empty() ? m2 : e2);
+}
+
 int main() {
     SetConsoleOutputCP(CP_UTF8);
     printf("Daily work log - rules tests\n");
@@ -356,6 +399,7 @@ int main() {
     T11_RequiredFields();
     T12_DayStats();
     T13_ReopenKeepsData();
+    T14_BusyDatabase();
     printf("===========================================================\n");
     printf("passed: %d   failed: %d   total: %d\n", g_pass, g_fail, g_num);
     printf("%s\n", g_fail == 0 ? "ALL TESTS PASSED" : "TESTS FAILED");

@@ -20,8 +20,11 @@ public:
     }
     void Int(int i, int v) { sqlite3_bind_int(st_, i, v); }
     void Dbl(int i, double v) { sqlite3_bind_double(st_, i, v); }
-    bool Row() { return sqlite3_step(st_) == SQLITE_ROW; }
-    bool Done() { return sqlite3_step(st_) == SQLITE_DONE; }
+    bool Row() { last_ = sqlite3_step(st_); return last_ == SQLITE_ROW; }
+    bool Done() { last_ = sqlite3_step(st_); return last_ == SQLITE_DONE; }
+    // true when the last step failed (busy, locked, I/O) instead of ending normally
+    bool Failed() const { return last_ != 0 && last_ != SQLITE_ROW && last_ != SQLITE_DONE; }
+    int LastCode() const { return last_; }
     wstring T(int c) {
         const unsigned char* p = sqlite3_column_text(st_, c);
         if (!p) return wstring();
@@ -34,12 +37,30 @@ public:
 private:
     sqlite3* db_;
     sqlite3_stmt* st_;
+    int last_ = 0;
 };
 
 wstring SqlErr(sqlite3* db, const char* prefix) {
     wstring e = Utf8ToW(prefix ? prefix : "");
     if (db) { e += L": "; e += Utf8ToW(sqlite3_errmsg(db)); }
     return e;
+}
+
+// What the user is told when the database file is held by something else (another
+// program, an antivirus scan, a backup tool). Never "not found": nothing was lost.
+wstring BusyMessage() {
+    return L"قاعدة البيانات مشغولة دلوقتي — برنامج تاني أو نسخة احتياطية ماسكة الملف. "
+           L"استنى لحظة وحاول تاني (البيانات ما اتحفظتش).";
+}
+
+// A read that failed is not an empty result: report it instead of letting the
+// caller say the row does not exist.
+bool ReadFailed(Stmt& s, sqlite3* db, wstring& err) {
+    if (!s.Failed()) return false;
+    int code = s.LastCode();
+    if (code == SQLITE_BUSY || code == SQLITE_LOCKED) err = BusyMessage();
+    else err = SqlErr(db, "تعذر قراءة البيانات");
+    return true;
 }
 
 // Arabic literals are written as UTF-8 byte escapes so the schema is identical
@@ -322,7 +343,12 @@ void Db::Close() {
     if (db_) { sqlite3_close(db_); db_ = nullptr; }
 }
 
-wstring Db::LastError() const { return db_ ? Utf8ToW(sqlite3_errmsg(db_)) : wstring(); }
+wstring Db::LastError() const {
+    if (!db_) return wstring();
+    int code = sqlite3_errcode(db_);
+    if (code == SQLITE_BUSY || code == SQLITE_LOCKED) return BusyMessage();
+    return Utf8ToW(sqlite3_errmsg(db_));
+}
 
 bool Db::Exec(const char* sql, wstring& err) {
     char* msg = nullptr;
@@ -377,7 +403,10 @@ bool Db::GetEquipment(const wstring& id, Equipment& out, bool& found, wstring& e
                 " WHERE Id=?1 AND IsDeleted=0");
     if (!s.ok()) { err = LastError(); return false; }
     s.Text(1, id);
-    if (!s.Row()) return true;
+    if (!s.Row()) {
+        if (ReadFailed(s, db_, err)) return false;
+        return true;
+    }
     out.id = s.T(0); out.code = s.T(1); out.name = s.T(2); out.type = s.T(3);
     out.power = s.T(4); out.voltage = s.T(5); out.location = s.T(6);
     out.commissionDate = s.T(7); out.state = s.T(8);
@@ -585,7 +614,10 @@ bool Db::GetOrder(const wstring& id, WorkOrder& out, bool& found, wstring& err) 
     Stmt s(db_, sql.c_str());
     if (!s.ok()) { err = LastError(); return false; }
     s.Text(1, id);
-    if (!s.Row()) return true;
+    if (!s.Row()) {
+        if (ReadFailed(s, db_, err)) return false;
+        return true;
+    }
     out = RowToOrder(s);
     found = true;
     return true;
