@@ -47,7 +47,8 @@ static void DrawStatCard(Graphics& g, const Rect& r, const wstring& title, const
     DrawCardFrame(g, r);
     FillRect(g, Rect(r.x + r.w - S(4), r.y + S(10), S(4), r.h - S(20)), accent);
     DrawStr(g, title, Rect(r.x + S(16), r.y + S(10), r.w - S(32), S(20)), A().fSmall, kMuted, AL_RIGHT);
-    DrawStr(g, value, Rect(r.x + S(16), r.y + S(30), r.w - S(32), r.h - S(38)), A().fHuge, kText, AL_RIGHT);
+    Gdiplus::Font* f = (value.size() > 8) ? A().fTitle : A().fHuge;   // dates fit, numbers stay big
+    DrawStr(g, value, Rect(r.x + S(16), r.y + S(30), r.w - S(32), r.h - S(38)), f, kText, AL_RIGHT);
 }
 
 static wstring ExecutorsText(Db& db, const wstring& orderId) {
