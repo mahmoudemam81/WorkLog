@@ -1,0 +1,185 @@
+#include "ui.h"
+
+using namespace ui;
+
+// Demo data used only by the screenshot mode, so the shots show a real, filled app.
+static void SeedDemoData() {
+    App& a = A();
+    wstring err;
+    vector<Executor> existing;
+    a.db.LoadExecutors(existing, err);
+    if (existing.empty()) {
+        const wchar_t* names[5] = { L"أحمد سامي عبد الله", L"مصطفى كامل حسن", L"كريم فؤاد محمود",
+                                    L"عمرو طارق زكي", L"ياسمين عادل رشاد" };
+        for (int i = 0; i < 5; i++) {
+            Executor e;
+            e.name = names[i];
+            a.db.InsertExecutor(e, err);
+        }
+    }
+    vector<WorkOrder> today;
+    a.db.LoadOrders(TodayIso(), TodayIso(), L"", L"", L"", L"", L"", false, today, err);
+    if (!today.empty()) return;
+    a.db.LoadEquipment(a.equipment, err);
+    a.db.LoadExecutors(a.executors, err);
+    a.db.LoadShifts(a.shifts, err);
+    if (a.equipment.size() < 8) return;
+
+    struct Demo {
+        int eq; const wchar_t* type; const wchar_t* status; const wchar_t* shift;
+        const wchar_t* desc; const wchar_t* stop; double hours; int execs[2];
+    };
+    Demo demo[5] = {
+        { 0, L"وقائي", L"مكتمل", L"صباحية A", L"تغيير زيت وفحص مستوى العزل للمحول الرئيسى للوحدة 6", L"", 4.0, { 0, 1 } },
+        { 4, L"اختبار", L"مكتمل", L"صباحية A", L"اختبار دوري لمحول الربط 1 — النتائج مطابقة", L"", 2.5, { 2, 0 } },
+        { 7, L"علاجي", L"متوقف", L"مسائية", L"ارتفاع حرارة في وصلة دائرة كفر الزيات 1", L"انتظار قطع الغيار من المخزن المركزي", 3.0, { 1, 3 } },
+        { 10, L"فحص", L"جارٍ", L"مسائية", L"فحص ميكانيكي لقاطع GCB 6 بعد التشغيل", L"", 1.5, { 3, 4 } },
+        { 2, L"تعديل", L"مكتمل", L"ليلية", L"تعديل مسار كابلات التحكم في المحول المساعد للوحدة 6", L"", 5.0, { 4, 0 } }
+    };
+    for (int i = 0; i < 5; i++) {
+        biz::OrderInput in;
+        in.date = TodayIso();
+        in.shift = demo[i].shift;
+        in.status = demo[i].status;
+        in.equipmentId = a.equipment[demo[i].eq].id;
+        in.workType = demo[i].type;
+        in.description = demo[i].desc;
+        in.stopReason = demo[i].stop;
+        in.hours = demo[i].hours;
+        for (int k = 0; k < 2; k++) {
+            int idx = demo[i].execs[k];
+            if (idx < (int)a.executors.size()) in.executorIds.push_back(a.executors[idx].id);
+        }
+        wstring serr, smsg;
+        biz::SaveOrder(a.db, in, serr, smsg);
+    }
+    // a past day with a couple of works, so the log and the equipment history are not empty
+    wstring past = AddDaysIso(TodayIso(), -2);
+    while (IsWeekendIso(past)) past = AddDaysIso(past, -1);
+    biz::OrderInput p1;
+    p1.date = past;
+    p1.shift = L"صباحية A";
+    p1.status = kStatusDone;
+    p1.equipmentId = a.equipment[5].id;
+    p1.workType = kTypePreventive;
+    p1.description = L"صيانة وقائية لمحول الربط 2 — تنظيف وربط الأطراف";
+    p1.hours = 3.5;
+    if (!a.executors.empty()) p1.executorIds.push_back(a.executors[0].id);
+    wstring serr, smsg;
+    biz::SaveOrder(a.db, p1, serr, smsg);
+    // one day marked as a holiday (no work), three days back
+    wstring off = AddDaysIso(TodayIso(), -3);
+    biz::MarkDayNoWork(a.db, off, kDayHoliday, serr, smsg);
+    a.db.AddAudit(L"تهيئة بيانات تجريبية", L"تشغيل وضع لقطات الشاشة", err);
+}
+
+static void RunScreenshots(const wstring& folder) {
+    App& a = A();
+    SeedDemoData();
+    a.homeDate = TodayIso();
+    a.repDate = TodayIso();
+    a.logFrom = Fmt(L"%04d-01-01", _wtoi(YearOfIso(TodayIso()).c_str()));
+    a.logTo = TodayIso();
+    LoadAllLists();
+    SaveScreenshots(folder);
+    // a second shot of the daily sheet at a past working day, to prove the date,
+    // the weekday and the header all follow the selection
+    wstring other = AddDaysIso(TodayIso(), -4);
+    while (IsWeekendIso(other)) other = AddDaysIso(other, -1);
+    a.homeDate = other;
+    Navigate(SC_HOME);
+    LoadHome();
+    LayoutScreen(SC_HOME);
+    RenderScreenToPng(JoinPath(folder, L"screen-1-date.png"));
+    // and the equipment history of a machine that has works
+    a.homeDate = TodayIso();
+    Navigate(SC_EQUIPMENT);
+    LoadEquipmentList();
+    LayoutScreen(SC_EQUIPMENT);
+    RenderScreenToPng(JoinPath(folder, L"screen-4-equipment.png"));
+}
+
+int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE hPrev, LPWSTR lpCmdLine, int nCmdShow) {
+    (void)hPrev; (void)lpCmdLine; (void)nCmdShow;
+    HANDLE mutex = CreateMutexW(nullptr, TRUE, L"WorkLogNativeWin32_SingleInstance");
+    if (mutex && GetLastError() == ERROR_ALREADY_EXISTS) {
+        MessageBoxW(nullptr, L"البرنامج مفتوح بالفعل.", L"سجل الأعمال اليومية", MB_OK | MB_ICONINFORMATION);
+        return 0;
+    }
+
+    int argc = 0;
+    LPWSTR* argv = CommandLineToArgvW(GetCommandLineW(), &argc);
+    wstring shotFolder;
+    wstring windowShotPath;
+    wstring dateArg;
+    bool shotMode = false;
+    for (int i = 1; i < argc; i++) {
+        if (lstrcmpiW(argv[i], L"--screenshots") == 0 && i + 1 < argc) {
+            shotMode = true;
+            shotFolder = argv[i + 1];
+            i++;
+        } else if (lstrcmpiW(argv[i], L"--windowshot") == 0 && i + 1 < argc) {
+            windowShotPath = argv[i + 1];
+            i++;
+        } else if (lstrcmpiW(argv[i], L"--date") == 0 && i + 1 < argc) {
+            dateArg = argv[i + 1];
+            i++;
+        }
+    }
+
+    ApplyTheme(WL_THEME_DEFAULT);
+
+    App& a = A();
+    wstring folder = ExeFolder();
+    wstring dataFolder = JoinPath(folder, L"data");
+    if (!EnsureFolder(dataFolder)) {
+        MessageBoxW(nullptr, L"تعذر إنشاء مجلد البيانات data بجوار البرنامج.\nتأكد أن المجلد قابل للكتابة.",
+                    L"سجل الأعمال اليومية", MB_OK | MB_ICONERROR);
+        return 1;
+    }
+    a.dbPath = JoinPath(dataFolder, L"worklog.db");
+    wstring err;
+    wstring openNotice;
+    if (!a.db.Open(a.dbPath, err, openNotice)) {
+        MessageBoxW(nullptr, (L"تعذر فتح قاعدة البيانات:\n" + err).c_str(),
+                    L"سجل الأعمال اليومية", MB_OK | MB_ICONERROR);
+        return 1;
+    }
+
+    if (!Start(hInst, dataFolder, !shotMode)) {
+        MessageBoxW(nullptr, L"تعذر بدء الواجهة.", L"سجل الأعمال اليومية", MB_OK | MB_ICONERROR);
+        return 1;
+    }
+
+    if (!openNotice.empty() && !shotMode && windowShotPath.empty()) {
+        MessageBoxW(a.hwnd, openNotice.c_str(), L"سجل الأعمال اليومية", MB_OK | MB_ICONINFORMATION);
+    }
+
+    LoadAllLists();
+    if (!dateArg.empty() && IsIsoDate(dateArg)) {
+        a.homeDate = dateArg;
+        a.repDate = dateArg;
+        Navigate(SC_HOME);
+        LoadHome();
+        LayoutScreen(SC_HOME);
+        InvalidateRect(a.hwnd, nullptr, FALSE);
+    }
+
+    int rc = 0;
+    if (!windowShotPath.empty()) {
+        DWORD until = GetTickCount() + 700;
+        MSG m;
+        while (GetTickCount() < until) {
+            while (PeekMessageW(&m, nullptr, 0, 0, PM_REMOVE)) { TranslateMessage(&m); DispatchMessageW(&m); }
+            Sleep(20);
+        }
+        CaptureWindow(windowShotPath);
+    } else if (shotMode) {
+        RunScreenshots(shotFolder);
+    } else {
+        rc = RunMessageLoop();
+    }
+    Shutdown();
+    if (mutex) CloseHandle(mutex);
+    return rc;
+}
