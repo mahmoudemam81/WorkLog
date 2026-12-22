@@ -1,0 +1,1048 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#17233A">
+<title>سجل الأعمال اليومية — محطة أبوقير الجديدة · إدارة GIS</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#F5F7FA; --card:#FFFFFF; --line:#DDE3EC; --text:#1F2937; --muted:#6B7280;
+  --hdr:#17233A; --hdrText:#BCC9DA; --accent:#2563EB; --statusbar:#EEF2F7;
+  --green:#16A34A; --greenBg:#E8F7EE; --greenBd:#B7E4C7;
+  --amber:#B45309; --amberBg:#FEF3C7; --amberBd:#F3D9A4;
+  --red:#B91C1C; --redBg:#FEE2E2; --redBd:#F5C2C2;
+  --blue:#1D4ED8; --blueBg:#E0EAFF; --blueBd:#C3D4FB;
+  --violet:#6D28D9; --violetBg:#EDE9FE; --violetBd:#D6CCFB;
+  --grayBg:#F1F4F9; --grayBd:#DDE3EC;
+  --radius:14px;
+}
+*{box-sizing:border-box}
+html,body{margin:0;padding:0}
+body{background:var(--bg);color:var(--text);font-family:'Cairo','Tajawal','Segoe UI',system-ui,-apple-system,sans-serif;font-size:15px;line-height:1.6;-webkit-text-size-adjust:100%}
+.app{max-width:1180px;margin:0 auto;padding-bottom:env(safe-area-inset-bottom)}
+/* header */
+header.hdr{background:var(--hdr);color:#fff;padding:12px 14px 10px;position:sticky;top:0;z-index:30;box-shadow:0 1px 0 rgba(0,0,0,.15)}
+.hdr-row{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.hdr h1{margin:0;font-size:17px;font-weight:800;letter-spacing:0}
+.hdr .sub{font-size:11.5px;color:var(--hdrText);margin-top:1px}
+.hdr .date{font-size:12.5px;font-weight:700;color:#fff;background:rgba(255,255,255,.09);border:1px solid rgba(255,255,255,.16);padding:6px 9px;border-radius:10px;white-space:nowrap}
+/* tabs */
+nav.tabs{display:flex;gap:6px;overflow-x:auto;background:var(--hdr);padding:0 12px 9px;scrollbar-width:none;position:sticky;top:0;z-index:29}
+nav.tabs::-webkit-scrollbar{display:none}
+nav.tabs button{flex:0 0 auto;border:0;background:transparent;color:var(--hdrText);font:inherit;font-size:13.5px;font-weight:600;padding:8px 13px;border-radius:9px;cursor:pointer}
+nav.tabs button.on{background:var(--accent);color:#fff}
+@media(max-width:520px){
+  nav.tabs{flex-wrap:wrap;overflow:visible;gap:5px}
+  nav.tabs button{flex:1 0 auto;font-size:12.5px;padding:7px 10px}
+}
+/* layout */
+main{padding:12px 12px 24px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:13px;margin-bottom:11px;box-shadow:0 1px 2px rgba(16,24,40,.04)}
+.card h2{margin:0 0 3px;font-size:15.5px;font-weight:800}
+.card .hint{margin:0 0 10px;font-size:12px;color:var(--muted)}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.row.tight{gap:6px}
+.spread{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+.grow{flex:1 1 auto}
+/* buttons */
+.btn{min-height:44px;border-radius:11px;border:1px solid var(--line);background:#fff;color:var(--text);font:inherit;font-size:13.5px;font-weight:600;padding:0 13px;display:inline-flex;align-items:center;justify-content:center;gap:6px;cursor:pointer;text-decoration:none}
+.btn:active{transform:translateY(1px)}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+.btn.ghost{background:var(--statusbar)}
+.btn.danger{background:#fff;border-color:var(--redBd);color:var(--red)}
+.btn.sm{min-height:34px;font-size:12.5px;padding:0 10px;border-radius:9px}
+.btn.block{width:100%}
+.btn[disabled]{opacity:.45;pointer-events:none}
+/* stats */
+.stats{display:grid;grid-template-columns:repeat(2,1fr);gap:9px;margin-bottom:11px}
+@media(min-width:760px){.stats{grid-template-columns:repeat(4,1fr)}}
+.stat{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:11px 12px;position:relative;overflow:hidden}
+.stat .lab{font-size:12px;color:var(--muted);font-weight:600}
+.stat .val{font-size:26px;font-weight:800;margin-top:2px;line-height:1.15}
+.stat .bar{position:absolute;top:0;bottom:0;right:0;width:4px}
+/* fields */
+.fld{display:block;margin-bottom:11px}
+.fld>span{display:block;font-size:12.5px;color:var(--muted);font-weight:600;margin-bottom:5px}
+.fld .req{color:var(--red)}
+input,select,textarea,button{font-family:inherit}
+input[type=text],input[type=date],input[type=number],select,textarea{width:100%;font-size:15px;color:var(--text);background:#fff;border:1px solid var(--line);border-radius:10px;padding:10px 11px;min-height:44px}
+textarea{min-height:88px;resize:vertical;line-height:1.6}
+input:focus,select:focus,textarea:focus{outline:2px solid rgba(37,99,235,.25);border-color:var(--accent)}
+.grid2{display:grid;grid-template-columns:1fr;gap:0 10px}
+@media(min-width:680px){.grid2{grid-template-columns:1fr 1fr}}
+/* date nav */
+.datenav{display:flex;gap:6px;align-items:center}
+.datenav .lbl{flex:1 1 auto;text-align:center;background:#fff;border:1px solid var(--line);border-radius:10px;padding:9px 6px;font-size:13px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-height:42px;display:flex;align-items:center;justify-content:center;cursor:pointer}
+.datenav button{width:42px;min-height:42px;padding:0}
+/* pills */
+.pill{display:inline-block;padding:2px 9px;border-radius:999px;font-size:11.5px;font-weight:700;border:1px solid;white-space:nowrap}
+.pill.done{color:#166534;background:var(--greenBg);border-color:var(--greenBd)}
+.pill.running{color:var(--blue);background:var(--blueBg);border-color:var(--blueBd)}
+.pill.stopped{color:var(--red);background:var(--redBg);border-color:var(--redBd)}
+.pill.preventive{color:#166534;background:var(--greenBg);border-color:var(--greenBd)}
+.pill.corrective{color:var(--red);background:var(--redBg);border-color:var(--redBd)}
+.pill.test{color:var(--blue);background:var(--blueBg);border-color:var(--blueBd)}
+.pill.inspection{color:var(--amber);background:var(--amberBg);border-color:var(--amberBd)}
+.pill.modification{color:var(--violet);background:var(--violetBg);border-color:var(--violetBd)}
+.pill.gray{color:#374151;background:var(--grayBg);border-color:var(--grayBd)}
+/* table */
+.tblwrap{overflow-x:auto}
+table{width:100%;border-collapse:collapse}
+th{font-size:12px;color:var(--muted);font-weight:700;text-align:right;padding:8px 7px;background:var(--statusbar);white-space:nowrap}
+th:first-child{border-radius:0 9px 9px 0}
+th:last-child{border-radius:9px 0 0 9px}
+td{padding:9px 7px;border-top:1px solid var(--line);font-size:13px;vertical-align:top}
+td.num{font-variant-numeric:tabular-nums;white-space:nowrap}
+tbody tr:hover{background:#FAFBFD}
+@media(max-width:759px){
+  .tblwrap{overflow:visible}
+  table,thead,tbody,tr,td{display:block;width:100%}
+  table thead{display:none}
+  table tr{border:1px solid var(--line);border-radius:12px;margin-bottom:9px;padding:4px 10px;background:#fff}
+  table td{display:flex;justify-content:space-between;gap:12px;border:0;padding:6px 0;font-size:13px;text-align:left}
+  table td:before{content:attr(data-l);color:var(--muted);font-size:12px;font-weight:600;text-align:right;flex:0 0 auto}
+  table td:first-child{border-bottom:1px dashed var(--line);padding-bottom:8px;font-weight:700}
+}
+.empty{padding:18px 10px;text-align:center;color:var(--muted);font-size:13px;background:var(--statusbar);border-radius:11px}
+/* note banner */
+.banner{display:flex;gap:10px;align-items:flex-start;border-radius:12px;padding:11px 12px;font-size:13px;margin-bottom:11px;border:1px solid}
+.banner.warn{background:var(--amberBg);border-color:var(--amberBd);color:#7C2D12}
+.banner.info{background:var(--blueBg);border-color:var(--blueBd);color:#1E3A8A}
+/* equipment card */
+.eqhead{display:flex;justify-content:space-between;gap:10px;align-items:center;margin-bottom:9px}
+.eqhead .name{font-size:15px;font-weight:800}
+.boxes{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:8px 0 12px}
+.box{background:var(--statusbar);border:1px solid var(--line);border-radius:11px;padding:9px 8px;text-align:center}
+.box .k{font-size:11.5px;color:var(--muted);font-weight:600}
+.box .v{font-size:15px;font-weight:800;margin-top:2px}
+.tl{position:relative;padding-inline-start:16px}
+.tl:before{content:"";position:absolute;inset-block:6px;inset-inline-start:5px;width:2px;background:var(--line)}
+.tl .item{position:relative;padding:7px 0}
+.tl .item:before{content:"";position:absolute;inset-inline-start:-15px;top:14px;width:10px;height:10px;border-radius:50%;background:var(--accent);border:2px solid #fff;box-shadow:0 0 0 1px var(--line)}
+.tl .item.t-preventive:before{background:var(--green)}
+.tl .item.t-corrective:before{background:var(--red)}
+.tl .item.t-test:before{background:var(--blue)}
+.tl .item.t-inspection:before{background:var(--amber)}
+.tl .item.t-modification:before{background:var(--violet)}
+.tl .t{font-size:12px;color:var(--muted)}
+.tl .d{font-size:13px}
+/* modal */
+.modal{position:fixed;inset:0;background:rgba(15,23,42,.5);display:flex;align-items:flex-end;justify-content:center;z-index:60;padding:0}
+.modal .sheet{background:#fff;width:100%;max-width:540px;border-radius:16px 16px 0 0;padding:14px;max-height:90vh;overflow:auto;padding-bottom:calc(14px + env(safe-area-inset-bottom))}
+@media(min-width:760px){.modal{align-items:center}.modal .sheet{border-radius:16px}}
+.modal h3{margin:0 0 4px;font-size:15.5px}
+.modal p{margin:0 0 12px;font-size:13px;color:var(--muted)}
+/* misc */
+.thumbs{display:flex;gap:7px;flex-wrap:wrap;margin-top:7px}
+.thumb{position:relative;width:74px;height:74px}
+.thumb img{width:74px;height:74px;object-fit:cover;border-radius:10px;border:1px solid var(--line)}
+.thumb button{position:absolute;top:-6px;inset-inline-start:-6px;width:22px;height:22px;border-radius:50%;border:1px solid var(--redBd);background:#fff;color:var(--red);font-size:13px;line-height:1;cursor:pointer}
+.mut{color:var(--muted);font-size:12px}
+.sep{height:1px;background:var(--line);margin:11px 0}
+.pager{display:flex;gap:8px;align-items:center;justify-content:center;margin-top:10px}
+.toast{position:fixed;inset-inline:12px;bottom:16px;background:#111827;color:#fff;padding:11px 14px;border-radius:11px;font-size:13.5px;z-index:80;opacity:0;transform:translateY(8px);transition:.2s;pointer-events:none}
+.toast.on{opacity:1;transform:none}
+.toast.err{background:#991B1B}
+.chips{display:flex;gap:6px;flex-wrap:wrap}
+.chip{border:1px solid var(--line);background:#fff;border-radius:999px;padding:7px 11px;font-size:13px;font-weight:600;cursor:pointer}
+.chip.on{background:var(--blueBg);border-color:var(--blueBd);color:var(--blue)}
+.switch{display:flex;gap:8px;align-items:center;font-size:13px}
+/* print */
+#printArea{display:none}
+@media print{
+  body{background:#fff}
+  header.hdr,nav.tabs,main,.toast,.modal{display:none!important}
+  #printArea{display:block!important;padding:0}
+  .psheet{font-size:12px;color:#000}
+  .psheet h1{font-size:17px;margin:0 0 2px}
+  .psheet .station{font-size:12px;color:#333;margin-bottom:10px}
+  .psheet table{width:100%;border-collapse:collapse;margin-top:8px}
+  .psheet th,.psheet td{border:1px solid #999;padding:5px 6px;font-size:10.5px;text-align:right}
+  .psheet th{background:#eee}
+  .psheet .foot{margin-top:12px;font-size:10px;color:#555;display:flex;justify-content:space-between}
+}
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="hdr">
+    <div class="hdr-row">
+      <div>
+        <h1>سجل الأعمال اليومية</h1>
+        <div class="sub">محطة أبوقير الجديدة · إدارة GIS</div>
+      </div>
+      <div class="date" id="hdrDate">—</div>
+    </div>
+  </header>
+  <nav class="tabs" id="tabs"></nav>
+  <main id="main"></main>
+</div>
+<div id="modalRoot"></div>
+<div id="printArea"></div>
+<div class="toast" id="toast"></div>
+<script>
+/* ===================== state ===================== */
+const LS_KEY = 'worklog_web_v1';
+const STATION = 'محطة أبوقير الجديدة · إدارة GIS';
+const APP_TITLE = 'سجل الأعمال اليومية';
+const DAYS = ['الأحد','الاثنين','الثلاثاء','الأربعاء','الخميس','الجمعة','السبت'];
+const MONTHS = ['يناير','فبراير','مارس','أبريل','مايو','يونيو','يوليو','أغسطس','سبتمبر','أكتوبر','نوفمبر','ديسمبر'];
+const STATUSES = ['مكتمل','جارٍ','متوقف'];
+const TYPES = ['وقائي','علاجي','اختبار','فحص','تعديل'];
+const DAYKINDS = ['طوارئ','عطلة'];
+const EQ_STATES = ['تشغيل','صيانة','متوقفة'];
+const TYPE_CLASS = {'وقائي':'preventive','علاجي':'corrective','اختبار':'test','فحص':'inspection','تعديل':'modification'};
+const STATUS_CLASS = {'مكتمل':'done','جارٍ':'running','متوقف':'stopped'};
+
+const DEFAULT_EQUIPMENT = [
+  ['المحول الرئيسى للوحدة 6','محول قدرة'],
+  ['المحول الرئيسى للوحدة 7','محول قدرة'],
+  ['المحول المساعد للوحدة 6','محول قدرة'],
+  ['المحول المساعد للوحدة 7','محول قدرة'],
+  ['محول الربط 1','محول ربط'],
+  ['محول الربط 2','محول ربط'],
+  ['محول الخدمات','محول خدمات'],
+  ['دائرة كفر الزيات 1','مغذي'],
+  ['دائرة كفر الزيات 2','مغذي'],
+  ['دائرة غرب دمياط','مغذي'],
+  ['GCB 6','قاطع GCB'],
+  ['GCB 7','قاطع GCB']
+];
+const DEFAULT_EXECUTORS = ['أحمد سامي عبد الله','ياسمين محمد عبد الله','مصطفى كامل حسن','محمود عبد الرحمن','كريم فتحي'];
+const DEFAULT_SHIFTS = ['صباحية A','مسائية','ليلية'];
+
+let DB = loadDB();
+const state = {
+  screen: 'home',
+  homeDate: todayIso(),
+  formDate: todayIso(),
+  repDate: todayIso(),
+  logFrom: addDays(todayIso(), -30),
+  logTo: todayIso(),
+  f: { eq:'', type:'', status:'', exec:'', q:'' },
+  page: 1,
+  logOpen: false,
+  editingId: null,
+  trash: false,
+  eqSel: null,
+  formPhotos: []
+};
+
+/* ===================== helpers ===================== */
+function pad(n){ return String(n).padStart(2,'0'); }
+function isoToDate(iso){ const p = String(iso||'').split('-').map(Number); return new Date(p[0], (p[1]||1)-1, p[2]||1); }
+function todayIso(){ const d = new Date(); return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate()); }
+function addDays(iso, n){ const d = isoToDate(iso); d.setDate(d.getDate()+n); return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate()); }
+function isIso(s){ return /^\d{4}-\d{2}-\d{2}$/.test(String(s||'')) && !isNaN(isoToDate(s).getTime()); }
+function longDate(iso){ if(!isIso(iso)) return '—'; const d = isoToDate(iso); return DAYS[d.getDay()]+' '+d.getDate()+' '+MONTHS[d.getMonth()]+' '+d.getFullYear(); }
+function shortNum(x){ return (Math.round(x*100)/100).toString(); }
+function esc(s){ return String(s==null?'':s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+function uid(p){ return (p||'id')+'-'+Date.now().toString(36)+Math.random().toString(36).slice(2,7); }
+function nowIso(){ return new Date().toISOString(); }
+function toast(msg, cls){ const t = document.getElementById('toast'); t.textContent = msg; t.className = 'toast on'+(cls==='err'?' err':''); clearTimeout(toast._t); toast._t = setTimeout(()=>{ t.className='toast'; }, 2600); }
+
+function loadDB(){
+  try {
+    const raw = localStorage.getItem(LS_KEY);
+    if (raw) {
+      const d = JSON.parse(raw);
+      if (d && Array.isArray(d.equipment) && Array.isArray(d.orders)) return normalize(d);
+    }
+  } catch(e) { console.warn('read failed', e); }
+  return freshDB();
+}
+function freshDB(){
+  return {
+    v: 1, seq: 0,
+    equipment: DEFAULT_EQUIPMENT.map((e,i)=>({ id:'eq'+(i+1), code:'EQ-'+pad(i+1), name:e[0], type:e[1], state:'تشغيل' })),
+    executors: DEFAULT_EXECUTORS.map((n,i)=>({ id:'ex'+(i+1), name:n })),
+    shifts: DEFAULT_SHIFTS.slice(),
+    orders: [],
+    dayNotes: {}
+  };
+}
+function normalize(d){
+  d.orders = d.orders || []; d.dayNotes = d.dayNotes || {};
+  d.shifts = (d.shifts && d.shifts.length) ? d.shifts : DEFAULT_SHIFTS.slice();
+  d.executors = d.executors || []; d.equipment = d.equipment || [];
+  d.seq = d.seq || d.orders.reduce((m,o)=>Math.max(m, parseInt(String(o.number||'').replace(/\D/g,''),10)||0), 0);
+  return d;
+}
+function saveDB(){
+  try { localStorage.setItem(LS_KEY, JSON.stringify(DB)); }
+  catch(e){ toast('مساحة التخزين في المتصفح امتلأت — امسح بعض الصور أو صدّر نسخة احتياطية', 'err'); }
+}
+function eqById(id){ return DB.equipment.find(e=>e.id===id) || null; }
+function eqName(id){ const e = eqById(id); return e ? e.name : 'معدة محذوفة'; }
+function execNames(ids){ return (ids||[]).map(id=>{ const e = DB.executors.find(x=>x.id===id); return e ? e.name : null; }).filter(Boolean); }
+function liveOrders(){ return DB.orders.filter(o=>!o.deleted); }
+function ordersOf(iso){ return liveOrders().filter(o=>o.date===iso); }
+function statsOf(iso){
+  const list = ordersOf(iso);
+  return {
+    total: list.length,
+    done: list.filter(o=>o.status==='مكتمل').length,
+    running: list.filter(o=>o.status==='جارٍ').length,
+    stopped: list.filter(o=>o.status==='متوقف').length,
+    hours: list.reduce((s,o)=>s+(Number(o.hours)||0),0)
+  };
+}
+function nextNumber(){
+  let n = (DB.seq||0) + 1;
+  const used = new Set(DB.orders.map(o=>o.number));
+  let num = 'WO-'+String(n).padStart(4,'0');
+  while (used.has(num)) { n++; num = 'WO-'+String(n).padStart(4,'0'); }
+  return num;
+}
+
+/* ===================== chrome ===================== */
+const TABS = [['home','لوحة اليوم'],['new','تسجيل عمل'],['log','سجل الأعمال'],['equipment','تاريخ المعدة'],['settings','الإعدادات'],['reports','التقارير']];
+
+function activeDate(){
+  if (state.screen==='home') return state.homeDate;
+  if (state.screen==='new') return state.formDate;
+  if (state.screen==='reports') return state.repDate;
+  if (state.screen==='log') return state.logTo;
+  return todayIso();
+}
+function renderChrome(){
+  document.getElementById('hdrDate').textContent = longDate(activeDate());
+  const nav = document.getElementById('tabs');
+  nav.innerHTML = TABS.map(([k,label])=>'<button data-go="'+k+'" class="'+(state.screen===k?'on':'')+'">'+label+'</button>').join('');
+  nav.querySelectorAll('button').forEach(b=>b.addEventListener('click', ()=>{ state.screen = b.dataset.go; if(state.screen!=='new') state.editingId=null; render(); }));
+}
+
+/* ===================== router ===================== */
+function render(){
+  renderChrome();
+  const main = document.getElementById('main');
+  let html = '';
+  if (state.screen==='home') html = screenHome();
+  else if (state.screen==='new') html = screenForm();
+  else if (state.screen==='log') html = screenLog();
+  else if (state.screen==='equipment') html = screenEquipment();
+  else if (state.screen==='settings') html = screenSettings();
+  else if (state.screen==='reports') html = screenReports();
+  main.innerHTML = html;
+  bindScreen();
+  window.scrollTo(0, 0);
+}
+
+function orderRow(o, withActions){
+  const eq = eqName(o.equipmentId);
+  const ex = execNames(o.executorIds).join('، ');
+  const cells = [
+    '<td data-l="رقم العمل" class="num">'+esc(o.number)+'</td>',
+    '<td data-l="المعدة">'+esc(eq)+'</td>',
+    '<td data-l="نوع العمل"><span class="pill '+TYPE_CLASS[o.workType]+'">'+esc(o.workType)+'</span></td>',
+    '<td data-l="الحالة"><span class="pill '+STATUS_CLASS[o.status]+'">'+esc(o.status)+'</span></td>',
+    '<td data-l="الوردية">'+esc(o.shift)+'</td>',
+    '<td data-l="المنفذون">'+esc(ex||'—')+'</td>',
+    '<td data-l="المدة" class="num">'+shortNum(o.hours)+'</td>',
+    '<td data-l="الوصف">'+esc(o.description)+(o.status==='متوقف' && o.stopReason ? '<div class="mut">سبب التوقف: '+esc(o.stopReason)+'</div>' : '')+'</td>'
+  ];
+  if (withActions) {
+    const btns = o.deleted
+      ? '<button class="btn sm" data-restore="'+o.id+'">استعادة</button> <button class="btn sm danger" data-purge="'+o.id+'">حذف نهائي</button>'
+      : '<button class="btn sm" data-edit="'+o.id+'">تعديل</button> <button class="btn sm danger" data-del="'+o.id+'">حذف</button>';
+    cells.push('<td data-l="">'+btns+'</td>');
+  }
+  return '<tr>'+cells.join('')+'</tr>';
+}
+function tableFor(list, withActions){
+  const head = '<thead><tr><th>رقم العمل</th><th>المعدة</th><th>نوع العمل</th><th>الحالة</th><th>الوردية</th><th>المنفذون</th><th>المدة</th><th>الوصف</th>'+(withActions?'<th>إجراءات</th>':'')+'</tr></thead>';
+  return '<div class="tblwrap"><table>'+head+'<tbody>'+list.map(o=>orderRow(o, withActions)).join('')+'</tbody></table></div>';
+}
+
+/* ===================== screen: home ===================== */
+function screenHome(){
+  const d = state.homeDate, list = ordersOf(d), st = statsOf(d), note = DB.dayNotes[d];
+  const isToday = d === todayIso();
+  let h = '';
+  h += '<div class="card"><div class="spread"><div class="datenav grow">'
+     + '<button class="btn ghost" data-nav="-1" aria-label="اليوم السابق">‹</button>'
+     + '<div class="lbl" data-pick="home">'+esc(longDate(d))+'</div>'
+     + '<button class="btn ghost" data-nav="1" aria-label="اليوم التالي">›</button>'
+     + '</div><div class="row tight">'
+     + (isToday?'':'<button class="btn" data-today="1">اليوم</button>')
+     + '</div></div>'
+     + '<div class="row tight" style="margin-top:10px">'
+     + '<button class="btn primary grow" data-go="new">+ تسجيل عمل</button>'
+     + '<button class="btn grow" data-nowork="1">لا يوجد أعمال</button>'
+     + '</div>'
+     + '<div class="row tight" style="margin-top:8px">'
+     + '<button class="btn ghost grow" data-csv="day">تصدير CSV</button>'
+     + '<button class="btn ghost grow" data-print="day">طباعة</button>'
+     + '</div></div>';
+
+  h += '<div class="stats">'
+     + statCard('أعمال اليوم', st.total, 'var(--accent)')
+     + statCard('مكتملة', st.done, 'var(--green)')
+     + statCard('جارٍ', st.running, 'var(--blue)')
+     + statCard('متوقفة / متأخرة', st.stopped, 'var(--amber)')
+     + '</div>';
+
+  if (note) {
+    h += '<div class="banner warn"><div><b>اليوم مسجّل: '+esc(note.kind)+'</b> — لا يوجد أعمال في هذا اليوم.'
+       + (note.note?'<div class="mut">'+esc(note.note)+'</div>':'')+'</div></div>';
+  }
+  h += '<div class="card"><div class="spread"><h2>أعمال '+esc(longDate(d))+'</h2><span class="mut">'+st.total+' عمل · '+shortNum(st.hours)+' ساعة</span></div>';
+  h += list.length ? tableFor(list, false) : '<div class="empty">لا يوجد أعمال مسجلة في هذا اليوم'+(note?'':' — اليوم فاضي ومش محسوب غياب')+'</div>';
+  h += '</div>';
+  return h;
+}
+function statCard(label, val, color){
+  return '<div class="stat"><div class="bar" style="background:'+color+'"></div><div class="lab">'+esc(label)+'</div><div class="val">'+val+'</div></div>';
+}
+
+/* ===================== screen: new / edit ===================== */
+function openNew(date){
+  state.screen='new'; state.editingId=null; state.formDate = date || todayIso();
+  state.formExec=[]; state.formPhotos=[]; render();
+}
+function openEdit(id){
+  const o = DB.orders.find(x=>x.id===id); if(!o) return;
+  state.screen='new'; state.editingId=id; state.formDate=o.date;
+  state.formExec=(o.executorIds||[]).slice(); state.formPhotos=(o.photos||[]).slice(); render();
+}
+function screenForm(){
+  const ed = state.editingId ? DB.orders.find(o=>o.id===state.editingId) : null;
+  const o = ed || { shift: (DB.shifts[0]||'صباحية A'), status:'مكتمل', equipmentId:'', workType:'وقائي', description:'', stopReason:'', hours:'', number: nextNumber() };
+  const execs = state.formExec || [];
+  const photos = state.formPhotos || [];
+  let h = '';
+  h += '<div class="card"><div class="spread"><h2>'+(ed?'تعديل العمل '+esc(ed.number):'تسجيل عمل جديد')+'</h2>'
+     + '<span class="mut">'+(ed?'رقم العمل محفوظ':'رقم العمل بيتولد تلقائيًا')+'</span></div>';
+
+  h += '<label class="fld"><span>التاريخ <i class="req">*</i></span>'
+     + '<input type="date" id="fDate" value="'+esc(state.formDate)+'">'
+     + '<div class="mut" id="fDateLong" style="margin-top:4px">'+esc(longDate(state.formDate))+'</div></label>';
+
+  h += '<div class="grid2">';
+  h += '<label class="fld"><span>الوردية <i class="req">*</i></span><select id="fShift">'
+     + DB.shifts.map(s=>'<option '+(s===o.shift?'selected':'')+'>'+esc(s)+'</option>').join('')
+     + '</select></label>';
+  h += '<label class="fld"><span>المعدة <i class="req">*</i></span><select id="fEq">'
+     + '<option value="">اختر المعدة</option>'
+     + DB.equipment.map(e=>'<option value="'+e.id+'" '+(e.id===o.equipmentId?'selected':'')+'>'+esc(e.name)+'</option>').join('')
+     + '<option value="__add">+ إضافة معدة جديدة…</option>'
+     + '</select></label>';
+  h += '</div>';
+
+  h += '<div class="fld"><span>الحالة <i class="req">*</i></span><div class="chips" id="fStatus">'
+     + STATUSES.map(s=>'<button type="button" class="chip '+(s===o.status?'on':'')+'" data-status="'+esc(s)+'">'+esc(s)+'</button>').join('')
+     + '</div></div>';
+
+  h += '<div class="fld"><span>نوع العمل <i class="req">*</i></span><div class="chips" id="fType">'
+     + TYPES.map(t=>'<button type="button" class="chip '+(t===o.workType?'on':'')+'" data-type="'+esc(t)+'">'+esc(t)+'</button>').join('')
+     + '</div></div>';
+
+  h += '<label class="fld"><span>وصف العمل <i class="req">*</i></span>'
+     + '<textarea id="fDesc" placeholder="اكتب العمل اللي اتعمل بالتفصيل">'+esc(o.description)+'</textarea></label>';
+
+  h += '<div class="fld"><span>المنفذون <i class="req">*</i></span><div class="chips" id="fExec">'
+     + DB.executors.map(x=>'<button type="button" class="chip '+(execs.indexOf(x.id)>=0?'on':'')+'" data-exec="'+x.id+'">'+esc(x.name)+'</button>').join('')
+     + '</div><div class="mut" style="margin-top:5px">تقدر تختار أكتر من منفذ</div></div>';
+
+  h += '<div class="grid2">';
+  h += '<label class="fld"><span>عدد الساعات <i class="req">*</i></span>'
+     + '<input type="number" id="fHours" inputmode="decimal" step="0.5" min="0" max="24" value="'+esc(o.hours)+'" placeholder="مثال 3.5"></label>';
+  h += '<div></div></div>';
+
+  h += '<div id="stopWrap" style="display:'+(o.status==='متوقف'?'block':'none')+'">'
+     + '<label class="fld"><span>سبب التوقف <i class="req">*</i></span>'
+     + '<textarea id="fStop" placeholder="مثال: انتظار موافقة التشغيل / عطل في لوحة التحكم">'+esc(o.stopReason||'')+'</textarea></label></div>';
+
+  h += '<div class="fld"><span>صور (اختياري — لحد 6 صور)</span>'
+     + '<input type="file" id="fPhotos" accept="image/*" multiple>'
+     + '<div class="thumbs" id="fThumbs">'+photos.map((p,i)=>'<div class="thumb"><img src="'+p+'" alt=""><button type="button" data-unphoto="'+i+'">×</button></div>').join('')+'</div>'
+     + '<div class="mut" id="fPhotoCount" style="margin-top:4px">'+photos.length+' / 6 صور</div></div>';
+
+  h += '<div id="fErr" class="banner warn" style="display:none"></div>';
+  h += '<div class="row" style="margin-top:6px">'
+     + '<button class="btn primary grow" data-save="1">'+(ed?'حفظ التعديل':'حفظ العمل')+'</button>'
+     + '<button class="btn ghost" data-cancel="1">إلغاء</button></div>';
+  h += '</div>';
+  return h;
+}
+function readForm(){
+  const status = (document.querySelector('#fStatus .chip.on')||{}).dataset;
+  const type = (document.querySelector('#fType .chip.on')||{}).dataset;
+  return {
+    date: (document.getElementById('fDate')||{}).value || '',
+    shift: (document.getElementById('fShift')||{}).value || '',
+    equipmentId: (document.getElementById('fEq')||{}).value || '',
+    status: status ? status.status : '',
+    workType: type ? type.type : '',
+    description: ((document.getElementById('fDesc')||{}).value || '').trim(),
+    stopReason: ((document.getElementById('fStop')||{}).value || '').trim(),
+    hoursRaw: ((document.getElementById('fHours')||{}).value || '').trim(),
+    executorIds: (state.formExec||[]).slice(),
+    photos: (state.formPhotos||[]).slice()
+  };
+}
+function validateForm(f){
+  if (!isIso(f.date)) return 'التاريخ مطلوب.';
+  if (!f.shift) return 'اختر الوردية.';
+  if (!f.equipmentId || !eqById(f.equipmentId)) return 'اختر المعدة.';
+  if (!f.status) return 'اختر الحالة.';
+  if (!f.workType) return 'اختر نوع العمل.';
+  if (f.description.length < 3) return 'اكتب وصف العمل.';
+  if (!f.executorIds.length) return 'اختر منفذ واحد على الأقل.';
+  const hrs = Number(f.hoursRaw);
+  if (!f.hoursRaw || isNaN(hrs) || hrs <= 0 || hrs > 24) return 'عدد الساعات لازم يكون رقم بين 0 و 24.';
+  if (f.status === 'متوقف' && f.stopReason.length < 3) return 'اكتب سبب التوقف.';
+  return '';
+}
+function saveForm(){
+  const f = readForm();
+  const msg = validateForm(f);
+  const errBox = document.getElementById('fErr');
+  if (msg) { errBox.style.display='block'; errBox.textContent = msg; window.scrollTo(0,0); return; }
+  const hrs = Number(f.hoursRaw);
+  const ed = state.editingId ? DB.orders.find(o=>o.id===state.editingId) : null;
+  if (ed) {
+    const history = (ed.history||[]).slice();
+    const watch = ['date','shift','status','equipmentId','workType','description','stopReason','hours','executorIds'];
+    watch.forEach(k=>{
+      const before = Array.isArray(ed[k]) ? ed[k].join(',') : String(ed[k]==null?'':ed[k]);
+      const after = Array.isArray(f[k]) ? f[k].join(',') : String(f[k]==null?'':f[k]);
+      if (before !== after) history.push({ at: nowIso(), field: k, from: before, to: after });
+    });
+    Object.assign(ed, {
+      date:f.date, shift:f.shift, status:f.status, equipmentId:f.equipmentId, workType:f.workType,
+      description:f.description, stopReason: f.status==='متوقف' ? f.stopReason : '',
+      hours: hrs, executorIds:f.executorIds, photos:f.photos, updatedAt: nowIso(), history
+    });
+    saveDB(); toast('تم حفظ التعديل');
+    state.screen='log'; state.editingId=null; render(); return;
+  }
+  const num = nextNumber();
+  DB.seq = Math.max(DB.seq||0, parseInt(num.replace(/\D/g,''),10));
+  DB.orders.push({
+    id: uid('wo'), number: num, date:f.date, shift:f.shift, status:f.status, equipmentId:f.equipmentId,
+    workType:f.workType, description:f.description, stopReason: f.status==='متوقف'?f.stopReason:'',
+    hours: hrs, executorIds:f.executorIds, photos:f.photos, createdAt: nowIso(), updatedAt: nowIso(),
+    deleted:false, history:[]
+  });
+  saveDB(); toast('تم حفظ العمل '+num);
+  state.screen='home'; state.homeDate=f.date; state.editingId=null; state.formExec=[]; state.formPhotos=[]; render();
+}
+
+/* ===================== screen: log ===================== */
+function filteredOrders(){
+  const f = state.f;
+  const q = (f.q||'').trim().toLowerCase();
+  return DB.orders.filter(o=>{
+    if (state.trash ? !o.deleted : o.deleted) return false;
+    if (o.date < state.logFrom || o.date > state.logTo) return false;
+    if (f.eq && o.equipmentId !== f.eq) return false;
+    if (f.type && o.workType !== f.type) return false;
+    if (f.status && o.status !== f.status) return false;
+    if (f.exec && (o.executorIds||[]).indexOf(f.exec) < 0) return false;
+    if (q) {
+      const hay = [o.number, o.description, eqName(o.equipmentId), o.stopReason, execNames(o.executorIds).join(' ')].join(' ').toLowerCase();
+      if (hay.indexOf(q) < 0) return false;
+    }
+    return true;
+  }).sort((a,b)=> a.date===b.date ? String(b.number).localeCompare(String(a.number)) : (a.date < b.date ? 1 : -1));
+}
+function screenLog(){
+  const list = filteredOrders();
+  const per = 10, pages = Math.max(1, Math.ceil(list.length/per));
+  if (state.page > pages) state.page = pages;
+  const pageList = list.slice((state.page-1)*per, state.page*per);
+  let h = '';
+  h += '<div class="card"><div class="spread"><h2>سجل الأعمال</h2><span class="mut">'+list.length+' عمل</span></div>';
+  h += '<div class="spread" style="margin-top:6px"><span class="mut">من '+esc(longDate(state.logFrom))+' إلى '+esc(longDate(state.logTo))+'</span>'
+     + '<button class="btn sm" data-ltoggle="1">'+(state.logOpen?'إخفاء الفلاتر':'الفلاتر')+'</button></div>';
+  if (state.logOpen) {
+    h += '<div class="grid2" style="margin-top:8px">'
+       + '<label class="fld"><span>من تاريخ</span><input type="date" id="lFrom" value="'+esc(state.logFrom)+'"></label>'
+       + '<label class="fld"><span>إلى تاريخ</span><input type="date" id="lTo" value="'+esc(state.logTo)+'"></label>'
+       + '</div>';
+    h += '<div class="grid2">'
+       + '<label class="fld"><span>المعدة</span><select id="lEq"><option value="">كل المعدات</option>'
+       + DB.equipment.map(e=>'<option value="'+e.id+'" '+(state.f.eq===e.id?'selected':'')+'>'+esc(e.name)+'</option>').join('')+'</select></label>'
+       + '<label class="fld"><span>نوع العمل</span><select id="lType"><option value="">كل الأنواع</option>'
+       + TYPES.map(t=>'<option '+(state.f.type===t?'selected':'')+'>'+t+'</option>').join('')+'</select></label>'
+       + '</div>';
+    h += '<div class="grid2">'
+       + '<label class="fld"><span>الحالة</span><select id="lStatus"><option value="">كل الحالات</option>'
+       + STATUSES.map(t=>'<option '+(state.f.status===t?'selected':'')+'>'+t+'</option>').join('')+'</select></label>'
+       + '<label class="fld"><span>المنفذ</span><select id="lExec"><option value="">كل المنفذين</option>'
+       + DB.executors.map(x=>'<option value="'+x.id+'" '+(state.f.exec===x.id?'selected':'')+'>'+esc(x.name)+'</option>').join('')+'</select></label>'
+       + '</div>';
+    h += '<label class="fld"><span>بحث بالكلام</span><input type="text" id="lQ" value="'+esc(state.f.q)+'" placeholder="رقم العمل، وصف، معدة، منفذ…"></label>';
+    h += '<div class="row tight"><button class="btn primary grow" data-lapply="1">تطبيق</button>'
+       + '<button class="btn ghost" data-lreset="1">تفريغ</button></div>';
+  }
+  h += '<div class="row tight" style="margin-top:9px">'
+     + '<button class="btn ghost grow" data-csv="log">تصدير CSV</button>'
+     + '<button class="btn ghost grow" data-print="log">طباعة</button>'
+     + '<button class="btn grow '+(state.trash?'primary':'')+'" data-trash="1">'+(state.trash?'عرض السجل':'المحذوفات')+'</button>'
+     + '</div></div>';
+
+  h += '<div class="card"><div class="spread"><h2>'+(state.trash?'المحذوفات':'الأعمال')+'</h2>'
+     + '<span class="mut">صفحة '+state.page+' من '+pages+'</span></div>';
+  h += pageList.length ? tableFor(pageList, true) : '<div class="empty">'+(state.trash?'مفيش أعمال محذوفة':'مفيش أعمال في الفترة دي')+'</div>';
+  if (pages > 1) {
+    h += '<div class="pager"><button class="btn sm" data-page="-1" '+(state.page<=1?'disabled':'')+'>السابق</button>'
+       + '<span class="mut">'+state.page+' / '+pages+'</span>'
+       + '<button class="btn sm" data-page="1" '+(state.page>=pages?'disabled':'')+'>التالي</button></div>';
+  }
+  h += '</div>';
+  return h;
+}
+
+/* ===================== screen: equipment ===================== */
+function shortDate(iso){ if(!isIso(iso)) return '—'; const d=isoToDate(iso); return d.getDate()+' '+MONTHS[d.getMonth()]; }
+function screenEquipment(){
+  if (!state.eqSel || !eqById(state.eqSel)) state.eqSel = DB.equipment.length ? DB.equipment[0].id : null;
+  const e = eqById(state.eqSel);
+  let h = '';
+  h += '<div class="card"><h2>تاريخ المعدة</h2><p class="hint">اختر المعدة وشوف كل أعمالها.</p>'
+     + '<select id="eSel">'+DB.equipment.map(x=>'<option value="'+x.id+'" '+(x.id===state.eqSel?'selected':'')+'>'+esc(x.name)+'</option>').join('')+'</select></div>';
+  if (!e) return h + '<div class="card"><div class="empty">مفيش معدات — ضيف من الإعدادات</div></div>';
+  const list = DB.orders.filter(o=>o.equipmentId===e.id && !o.deleted)
+    .sort((a,b)=> a.date===b.date ? String(b.number).localeCompare(String(a.number)) : (a.date<b.date?1:-1));
+  const lastWork = list[0];
+  const lastTest = list.find(o=>o.workType==='اختبار');
+  h += '<div class="card"><div class="eqhead"><div class="name">'+esc(e.name)+'</div>'
+     + '<span class="pill gray">'+esc(e.type)+' · '+esc(e.state)+'</span></div>'
+     + '<div class="boxes">'
+     + '<div class="box"><div class="k">عدد الأعمال</div><div class="v">'+list.length+'</div></div>'
+     + '<div class="box"><div class="k">آخر عمل</div><div class="v">'+(lastWork?esc(shortDate(lastWork.date)):'—')+'</div></div>'
+     + '<div class="box"><div class="k">آخر اختبار دوري</div><div class="v">'+(lastTest?esc(shortDate(lastTest.date)):'—')+'</div></div>'
+     + '</div>';
+  h += '<div class="sep"></div><div class="spread"><b style="font-size:13.5px">سجل الأعمال</b><span class="mut">'+list.length+' عمل</span></div>';
+  if (!list.length) {
+    h += '<div class="empty" style="margin-top:8px">مفيش أعمال مسجلة على المعدة دي</div>';
+  } else {
+    h += '<div class="tl" style="margin-top:8px">' + list.map(o=>{
+      const cls = TYPE_CLASS[o.workType]||'';
+      return '<div class="item t-'+cls+'"><div class="t">'+esc(longDate(o.date))+' · '+esc(o.shift)+' · '+esc(o.number)+'</div>'
+        + '<div class="d">'+esc(o.description)+'</div>'
+        + '<div class="t" style="margin-top:2px"><span class="pill '+cls+'">'+esc(o.workType)+'</span> '
+        + '<span class="pill '+STATUS_CLASS[o.status]+'">'+esc(o.status)+'</span> · '+shortNum(o.hours)+' ساعة</div></div>';
+    }).join('') + '</div>';
+  }
+  h += '</div>';
+  return h;
+}
+
+/* ===================== screen: settings ===================== */
+function screenSettings(){
+  let h = '';
+  h += '<div class="card"><div class="spread"><h2>المعدات</h2><span class="mut">'+DB.equipment.length+'</span></div>'
+     + '<p class="hint">قائمة معدات المحطة. أي معدة جديدة بتتضاف من هنا أو من شاشة تسجيل العمل.</p>'
+     + '<div id="eqList">';
+  h += DB.equipment.map(e=>'<div class="spread" style="border-top:1px solid var(--line);padding:8px 0">'
+     + '<div><div style="font-size:13.5px;font-weight:600">'+esc(e.name)+'</div>'
+     + '<div class="mut">'+esc(e.type)+' · '+esc(e.state)+'</div></div>'
+     + '<div class="row tight"><button class="btn sm" data-eqedit="'+e.id+'">تعديل</button>'
+     + '<button class="btn sm danger" data-eqdel="'+e.id+'">حذف</button></div></div>').join('');
+  h += '</div><button class="btn primary block" data-eqadd="1" style="margin-top:8px">+ إضافة معدة</button></div>';
+
+  h += '<div class="card"><div class="spread"><h2>المنفذون</h2><span class="mut">'+DB.executors.length+'</span></div>';
+  h += DB.executors.map(x=>'<div class="spread" style="border-top:1px solid var(--line);padding:8px 0">'
+     + '<div style="font-size:13.5px">'+esc(x.name)+'</div>'
+     + '<div class="row tight"><button class="btn sm" data-exedit="'+x.id+'">تعديل</button>'
+     + '<button class="btn sm danger" data-exdel="'+x.id+'">حذف</button></div></div>').join('');
+  h += '<button class="btn primary block" data-exadd="1" style="margin-top:8px">+ إضافة منفذ</button></div>';
+
+  h += '<div class="card"><div class="spread"><h2>الورديات</h2><span class="mut">'+DB.shifts.length+'</span></div>';
+  h += DB.shifts.map((s,i)=>'<div class="spread" style="border-top:1px solid var(--line);padding:8px 0">'
+     + '<div style="font-size:13.5px">'+esc(s)+'</div>'
+     + '<div class="row tight"><button class="btn sm" data-shiftedit="'+i+'">تعديل</button>'
+     + '<button class="btn sm danger" data-shiftdel="'+i+'">حذف</button></div></div>').join('');
+  h += '<button class="btn primary block" data-shiftadd="1" style="margin-top:8px">+ إضافة وردية</button></div>';
+
+  h += '<div class="card"><h2>البيانات</h2><p class="hint">البيانات محفوظة في المتصفح على الجهاز ده. صدّر نسخة احتياطية قبل أي مسح.</p>'
+     + '<div class="row tight"><button class="btn ghost grow" data-export="json">تصدير JSON</button>'
+     + '<button class="btn ghost grow" data-export="csv">تصدير CSV</button></div>'
+     + '<div class="row tight" style="margin-top:8px"><button class="btn grow" data-import="1">استيراد JSON</button>'
+     + '<button class="btn danger grow" data-wipe="1">مسح كل البيانات</button></div>'
+     + '<input type="file" id="importFile" accept="application/json,.json" style="display:none">'
+     + '<div class="mut" style="margin-top:8px">عدد الأعمال المحفوظة: '+DB.orders.filter(o=>!o.deleted).length
+     + ' · المحذوفات: '+DB.orders.filter(o=>o.deleted).length+'</div></div>';
+  return h;
+}
+
+/* ===================== screen: reports ===================== */
+function screenReports(){
+  const d = state.repDate, list = ordersOf(d), st = statsOf(d), note = DB.dayNotes[d];
+  const isToday = d === todayIso();
+  let h = '';
+  h += '<div class="card"><div class="datenav"><button class="btn ghost" data-nav="-1">‹</button>'
+     + '<div class="lbl" data-pick="rep">'+esc(longDate(d))+'</div>'
+     + '<button class="btn ghost" data-nav="1">›</button></div>'
+     + '<div class="row tight" style="margin-top:9px">'
+     + (isToday?'':'<button class="btn grow" data-today="1">اليوم</button>')
+     + '<button class="btn primary grow" data-print="day">طباعة التقرير</button>'
+     + '<button class="btn ghost grow" data-csv="day">CSV</button></div></div>';
+
+  h += '<div class="card"><h2>التقرير اليومي</h2><p class="hint">معاينة التقرير اللي هيطلع في الطباعة.</p>'
+     + '<div class="mut" style="font-size:12.5px">'+esc(APP_TITLE)+' — '+esc(STATION)+'</div>'
+     + '<div style="font-size:14px;font-weight:700;margin:6px 0 2px">'+esc(longDate(d))+'</div>';
+  if (note) h += '<div class="banner warn" style="margin:8px 0"><div><b>'+esc(note.kind)+'</b> — اليوم مسجّل ومفيش أعمال.'+(note.note?' '+esc(note.note):'')+'</div></div>';
+  h += '<div class="mut" style="margin:6px 0">عدد الأعمال: '+st.total+' · مكتمل: '+st.done+' · جارٍ: '+st.running+' · متوقف: '+st.stopped+' · إجمالي الساعات: '+shortNum(st.hours)+'</div>';
+  h += list.length ? tableFor(list, false) : '<div class="empty">لا يوجد أعمال في هذا اليوم'+(note?'':' — اليوم فاضي ومش محسوب غياب')+'</div>';
+  h += '</div>';
+  return h;
+}
+
+/* ===================== modal ===================== */
+function closeModal(){ document.getElementById('modalRoot').innerHTML=''; }
+function showModal(inner){
+  const root = document.getElementById('modalRoot');
+  root.innerHTML = '<div class="modal" data-backdrop="1"><div class="sheet">'+inner+'</div></div>';
+  root.querySelector('[data-backdrop]').addEventListener('click', e=>{ if (e.target.dataset.backdrop) closeModal(); });
+  return root;
+}
+function promptModal(title, label, value, onSave){
+  const root = showModal('<h3>'+esc(title)+'</h3><label class="fld"><span>'+esc(label)+'</span>'
+    + '<input type="text" id="mText" value="'+esc(value||'')+'"></label>'
+    + '<div class="row"><button class="btn primary grow" data-ok="1">حفظ</button>'
+    + '<button class="btn ghost" data-cancel="1">إلغاء</button></div>');
+  const inp = root.querySelector('#mText'); inp.focus(); inp.select();
+  root.querySelector('[data-ok]').addEventListener('click', ()=>{ const v = inp.value.trim(); if(!v) return; closeModal(); onSave(v); });
+  root.querySelector('[data-cancel]').addEventListener('click', closeModal);
+  inp.addEventListener('keydown', e=>{ if(e.key==='Enter') root.querySelector('[data-ok]').click(); });
+}
+function pickDate(which){
+  const cur = which==='home'?state.homeDate : which==='rep'?state.repDate : which==='form'?state.formDate : state.logTo;
+  const root = showModal('<h3>اختر التاريخ</h3><p>'+esc(longDate(cur))+'</p>'
+    + '<label class="fld"><span>التاريخ</span><input type="date" id="mDate" value="'+esc(cur)+'"></label>'
+    + '<div class="row"><button class="btn primary grow" data-ok="1">تطبيق</button><button class="btn ghost" data-cancel="1">إلغاء</button></div>');
+  root.querySelector('[data-ok]').addEventListener('click', ()=>{
+    const v = root.querySelector('#mDate').value;
+    if (!isIso(v)) return;
+    if (which==='home') state.homeDate=v; else if(which==='rep') state.repDate=v;
+    else if(which==='form'){ state.formDate=v; }
+    else state.logTo=v;
+    closeModal(); render();
+  });
+  root.querySelector('[data-cancel]').addEventListener('click', closeModal);
+}
+function noWorkModal(iso){
+  const cur = DB.dayNotes[iso] || { kind:'عطلة', note:'' };
+  const root = showModal('<h3>لا يوجد أعمال</h3><p>'+esc(longDate(iso))+' — سجّل اليوم كطوارئ أو عطلة.</p>'
+    + '<div class="chips" id="mKind">'+DAYKINDS.map(k=>'<button type="button" class="chip '+(k===cur.kind?'on':'')+'" data-kind="'+k+'">'+k+'</button>').join('')+'</div>'
+    + '<label class="fld" style="margin-top:10px"><span>ملاحظة (اختياري)</span><input type="text" id="mNote" value="'+esc(cur.note||'')+'" placeholder="مثال: عطلة أسبوعية / طوارئ شبكة"></label>'
+    + '<div class="row"><button class="btn primary grow" data-ok="1">حفظ</button><button class="btn ghost" data-cancel="1">إلغاء</button></div>');
+  root.querySelectorAll('[data-kind]').forEach(b=>b.addEventListener('click', ()=>{
+    root.querySelectorAll('[data-kind]').forEach(x=>x.classList.remove('on')); b.classList.add('on');
+  }));
+  root.querySelector('[data-ok]').addEventListener('click', ()=>{
+    const k = (root.querySelector('#mKind .chip.on')||{}).dataset.kind;
+    DB.dayNotes[iso] = { kind:k, note:(root.querySelector('#mNote').value||'').trim() };
+    saveDB(); closeModal(); toast('تم تسجيل اليوم'); render();
+  });
+  root.querySelector('[data-cancel]').addEventListener('click', closeModal);
+}
+function equipmentModal(id){
+  const e = id ? eqById(id) : { name:'', type:'', state:'تشغيل' };
+  const root = showModal('<h3>'+(id?'تعديل معدة':'إضافة معدة')+'</h3>'
+    + '<label class="fld"><span>اسم المعدة</span><input type="text" id="mName" value="'+esc(e.name)+'" placeholder="مثال: المحول الرئيسى للوحدة 6"></label>'
+    + '<label class="fld"><span>النوع</span><input type="text" id="mType" value="'+esc(e.type)+'" placeholder="مثال: محول قدرة"></label>'
+    + '<label class="fld"><span>الحالة</span><select id="mState">'+EQ_STATES.map(s=>'<option '+(s===e.state?'selected':'')+'>'+s+'</option>').join('')+'</select></label>'
+    + '<div class="row"><button class="btn primary grow" data-ok="1">حفظ</button><button class="btn ghost" data-cancel="1">إلغاء</button></div>');
+  root.querySelector('[data-ok]').addEventListener('click', ()=>{
+    const name = root.querySelector('#mName').value.trim();
+    const type = root.querySelector('#mType').value.trim() || 'غير محدد';
+    const st = root.querySelector('#mState').value;
+    if (!name) return;
+    if (id) { const x = eqById(id); x.name=name; x.type=type; x.state=st; }
+    else {
+      const code = 'EQ-'+pad(DB.equipment.length+1);
+      const ne = { id: uid('eq'), code, name, type, state: st };
+      DB.equipment.push(ne); state.eqSel = ne.id;
+      if (state.screen==='new') { saveDB(); closeModal(); render(); toast('اتضافت المعدة: '+name); return; }
+    }
+    saveDB(); closeModal(); toast('تم الحفظ'); render();
+  });
+  root.querySelector('[data-cancel]').addEventListener('click', closeModal);
+}
+
+/* ===================== csv / print / data ===================== */
+const CSV_HEAD = ['رقم العمل','التاريخ','اليوم','الوردية','المعدة','نوع العمل','الحالة','الوصف','سبب التوقف','المنفذون','الساعات'];
+function csvText(list){
+  const rows = [CSV_HEAD].concat(list.map(o=>[
+    o.number, o.date, DAYS[isoToDate(o.date).getDay()], o.shift, eqName(o.equipmentId), o.workType, o.status,
+    o.description, o.stopReason||'', execNames(o.executorIds).join(' / '), shortNum(o.hours)
+  ]));
+  return '\uFEFF' + rows.map(r=>r.map(c=>'"'+String(c==null?'':c).replace(/"/g,'""')+'"').join(',')).join('\r\n');
+}
+function download(name, text, mime){
+  const b = new Blob([text], { type: mime || 'text/plain;charset=utf-8' });
+  const u = URL.createObjectURL(b); const a = document.createElement('a');
+  a.href = u; a.download = name; document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(()=>URL.revokeObjectURL(u), 1500);
+}
+function printSheet(headline, isoFrom, isoTo, list, note){
+  const st = { hours: list.reduce((s,o)=>s+(Number(o.hours)||0),0) };
+  let h = '<div class="psheet"><h1>'+esc(APP_TITLE)+'</h1><div class="station">'+esc(STATION)+'</div>';
+  h += '<div style="font-weight:700;margin-bottom:2px">'+esc(headline)+'</div>';
+  h += '<div style="font-size:11px;margin-bottom:6px">'+esc(isoFrom===isoTo ? longDate(isoFrom) : ('من '+longDate(isoFrom)+' إلى '+longDate(isoTo)))+'</div>';
+  if (note) h += '<div style="font-size:11px;margin-bottom:6px">اليوم مسجّل: '+esc(note.kind)+(note.note?' — '+esc(note.note):'')+'</div>';
+  if (!list.length) {
+    h += '<div style="font-size:12px">لا يوجد أعمال مسجلة في هذا اليوم.</div>';
+  } else {
+    h += '<table><thead><tr><th>رقم العمل</th><th>المعدة</th><th>نوع العمل</th><th>الحالة</th><th>الوردية</th><th>المنفذون</th><th>الساعات</th><th>الوصف</th></tr></thead><tbody>';
+    h += list.map(o=>'<tr><td>'+esc(o.number)+'</td><td>'+esc(eqName(o.equipmentId))+'</td><td>'+esc(o.workType)+'</td><td>'+esc(o.status)+'</td><td>'+esc(o.shift)+'</td><td>'+esc(execNames(o.executorIds).join('، '))+'</td><td>'+shortNum(o.hours)+'</td><td>'+esc(o.description)+(o.stopReason?' — سبب التوقف: '+esc(o.stopReason):'')+'</td></tr>').join('');
+    h += '</tbody></table>';
+  }
+  h += '<div class="foot"><span>عدد الأعمال: '+list.length+' · إجمالي الساعات: '+shortNum(st.hours)+'</span>'
+     + '<span>'+esc(STATION)+' — '+esc(longDate(todayIso()))+'</span></div></div>';
+  document.getElementById('printArea').innerHTML = h;
+  window.print();
+}
+
+/* ===================== bindings ===================== */
+function bindScreen(){
+  const m = document.getElementById('main');
+  const on = (sel, ev, fn) => m.querySelectorAll(sel).forEach(el=>el.addEventListener(ev, e=>fn(el, e)));
+
+  on('[data-go]', 'click', el=>{
+    const g = el.dataset.go;
+    if (g==='new') openNew(state.screen==='home' ? state.homeDate : todayIso());
+    else { state.screen = g; state.editingId=null; render(); }
+  });
+  on('[data-nav]', 'click', el=>{
+    const d = Number(el.dataset.nav);
+    if (state.screen==='home') state.homeDate = addDays(state.homeDate, d);
+    else if (state.screen==='reports') state.repDate = addDays(state.repDate, d);
+    render();
+  });
+  on('[data-pick]', 'click', el=>pickDate(el.dataset.pick));
+  on('[data-today]', 'click', ()=>{
+    if (state.screen==='reports') state.repDate = todayIso(); else state.homeDate = todayIso();
+    render();
+  });
+  on('[data-nowork]', 'click', ()=> noWorkModal(state.homeDate));
+  on('[data-csv]', 'click', el=>{
+    if (el.dataset.csv==='log') {
+      const list = filteredOrders();
+      download('worklog-log-'+state.logFrom+'_'+state.logTo+'.csv', csvText(list), 'text/csv;charset=utf-8');
+    } else {
+      download('worklog-'+state.homeDate+'.csv', csvText(ordersOf(state.homeDate)), 'text/csv;charset=utf-8');
+    }
+  });
+  on('[data-print]', 'click', el=>{
+    if (el.dataset.print==='log') {
+      printSheet('سجل الأعمال', state.logFrom, state.logTo, filteredOrders(), null);
+    } else {
+      const iso = state.screen==='reports' ? state.repDate : state.homeDate;
+      printSheet('التقرير اليومي', iso, iso, ordersOf(iso), DB.dayNotes[iso]);
+    }
+  });
+  on('[data-edit]', 'click', el=>openEdit(el.dataset.edit));
+  on('[data-del]', 'click', el=>{
+    const o = DB.orders.find(x=>x.id===el.dataset.del); if(!o) return;
+    if (!confirm('حذف العمل '+o.number+'؟ هيروح للمحذوفات وتقدر تستعيده.')) return;
+    o.deleted = true; o.deletedAt = nowIso(); saveDB(); toast('اتحذف — موجود في المحذوفات'); render();
+  });
+  on('[data-restore]', 'click', el=>{
+    const o = DB.orders.find(x=>x.id===el.dataset.restore); if(!o) return;
+    o.deleted = false; delete o.deletedAt; saveDB(); toast('تم استعادة العمل '+o.number); render();
+  });
+  on('[data-purge]', 'click', el=>{
+    const o = DB.orders.find(x=>x.id===el.dataset.purge); if(!o) return;
+    if (!confirm('حذف نهائي للعمل '+o.number+'؟ مش هينفع ترجعه.')) return;
+    DB.orders = DB.orders.filter(x=>x.id!==o.id); saveDB(); toast('اتحذف نهائيًا'); render();
+  });
+  on('[data-page]', 'click', el=>{ state.page = Math.max(1, state.page + Number(el.dataset.page)); render(); });
+  on('[data-lapply]', 'click', ()=>{ readLogFilters(); state.page = 1; render(); });
+  on('[data-lreset]', 'click', ()=>{
+    state.f = { eq:'', type:'', status:'', exec:'', q:'' };
+    state.logFrom = addDays(todayIso(), -30); state.logTo = todayIso(); state.page = 1; render();
+  });
+  on('[data-trash]', 'click', ()=>{ state.trash = !state.trash; state.page = 1; render(); });
+  on('[data-ltoggle]', 'click', ()=>{ state.logOpen = !state.logOpen; render(); });
+
+  // log filters: apply on change
+  ['lFrom','lTo','lEq','lType','lStatus','lExec'].forEach(id=>{
+    const el = document.getElementById(id);
+    if (el) el.addEventListener('change', ()=>{ readLogFilters(); state.page = 1; render(); });
+  });
+  const q = document.getElementById('lQ');
+  if (q) q.addEventListener('keydown', e=>{ if(e.key==='Enter'){ readLogFilters(); state.page=1; render(); } });
+
+  // form
+  const fd = document.getElementById('fDate');
+  if (fd) fd.addEventListener('change', ()=>{ state.formDate = fd.value; const l = document.getElementById('fDateLong'); if (l) l.textContent = longDate(fd.value); });
+  const feq = document.getElementById('fEq');
+  if (feq) feq.addEventListener('change', ()=>{
+    if (feq.value === '__add') { feq.value = feq.dataset.prev || ''; equipmentModal(null); }
+    else feq.dataset.prev = feq.value;
+  });
+  on('#fStatus .chip', 'click', el=>{
+    m.querySelectorAll('#fStatus .chip').forEach(x=>x.classList.remove('on')); el.classList.add('on');
+    const wrap = document.getElementById('stopWrap');
+    if (wrap) wrap.style.display = el.dataset.status==='متوقف' ? 'block' : 'none';
+  });
+  on('#fType .chip', 'click', el=>{ m.querySelectorAll('#fType .chip').forEach(x=>x.classList.remove('on')); el.classList.add('on'); });
+  on('#fExec .chip', 'click', el=>{
+    const id = el.dataset.exec; state.formExec = state.formExec || [];
+    const i = state.formExec.indexOf(id);
+    if (i>=0) { state.formExec.splice(i,1); el.classList.remove('on'); }
+    else { state.formExec.push(id); el.classList.add('on'); }
+  });
+  const fp = document.getElementById('fPhotos');
+  if (fp) fp.addEventListener('change', ()=> addPhotos(fp.files, fp));
+  on('[data-unphoto]', 'click', el=>{
+    state.formPhotos.splice(Number(el.dataset.unphoto), 1);
+    const thumbs = document.getElementById('fThumbs');
+    if (thumbs) {
+      thumbs.innerHTML = (state.formPhotos||[]).map((p,i)=>'<div class="thumb"><img src="'+p+'" alt=""><button type="button" data-unphoto="'+i+'">×</button></div>').join('');
+      thumbs.querySelectorAll('[data-unphoto]').forEach(b=>b.addEventListener('click', ()=>{
+        state.formPhotos.splice(Number(b.dataset.unphoto),1); render();
+      }));
+    }
+    const c = document.getElementById('fPhotoCount'); if (c) c.textContent = (state.formPhotos||[]).length+' / 6 صور';
+  });
+  on('[data-save]', 'click', ()=>saveForm());
+  on('[data-cancel]', 'click', ()=>{ state.editingId=null; state.formPhotos=[]; state.formExec=[]; state.screen='home'; render(); });
+
+  // equipment screen
+  const es = document.getElementById('eSel');
+  if (es) es.addEventListener('change', ()=>{ state.eqSel = es.value; render(); });
+
+  // settings
+  on('[data-eqadd]', 'click', ()=>equipmentModal(null));
+  on('[data-eqedit]', 'click', el=>equipmentModal(el.dataset.eqedit));
+  on('[data-eqdel]', 'click', el=>{
+    const e = eqById(el.dataset.eqdel);
+    const used = DB.orders.filter(o=>o.equipmentId===e.id).length;
+    if (used) { alert('مش هينفع تحذف «'+e.name+'» لأن عليها '+used+' عمل مسجل.'); return; }
+    if (!confirm('حذف المعدة «'+e.name+'»؟')) return;
+    DB.equipment = DB.equipment.filter(x=>x.id!==e.id); saveDB(); render();
+  });
+  on('[data-exadd]', 'click', ()=>promptModal('إضافة منفذ','اسم المنفذ','', v=>{ DB.executors.push({id:uid('ex'), name:v}); saveDB(); render(); }));
+  on('[data-exedit]', 'click', el=>{
+    const x = DB.executors.find(y=>y.id===el.dataset.exedit);
+    promptModal('تعديل منفذ','اسم المنفذ', x.name, v=>{ x.name=v; saveDB(); render(); });
+  });
+  on('[data-exdel]', 'click', el=>{
+    const x = DB.executors.find(y=>y.id===el.dataset.exdel);
+    const used = DB.orders.filter(o=>(o.executorIds||[]).indexOf(x.id)>=0).length;
+    if (used) { alert('مش هينفع تحذف «'+x.name+'» لأن عليه '+used+' عمل مسجل.'); return; }
+    if (!confirm('حذف المنفذ «'+x.name+'»؟')) return;
+    DB.executors = DB.executors.filter(y=>y.id!==x.id); saveDB(); render();
+  });
+  on('[data-shiftadd]', 'click', ()=>promptModal('إضافة وردية','اسم الوردية','', v=>{ DB.shifts.push(v); saveDB(); render(); }));
+  on('[data-shiftedit]', 'click', el=>{
+    const i = Number(el.dataset.shiftedit);
+    promptModal('تعديل وردية','اسم الوردية', DB.shifts[i], v=>{ const old = DB.shifts[i]; DB.shifts[i]=v; DB.orders.forEach(o=>{ if(o.shift===old) o.shift=v; }); saveDB(); render(); });
+  });
+  on('[data-shiftdel]', 'click', el=>{
+    const i = Number(el.dataset.shiftdel), old = DB.shifts[i];
+    if (DB.shifts.length<=1) { alert('لازم تفضل وردية واحدة على الأقل.'); return; }
+    const used = DB.orders.filter(o=>o.shift===old).length;
+    if (used) { alert('مش هينفع تحذف الوردية دي لأن عليها '+used+' عمل مسجل.'); return; }
+    if (!confirm('حذف الوردية «'+old+'»؟')) return;
+    DB.shifts.splice(i,1); saveDB(); render();
+  });
+  on('[data-export]', 'click', el=>{
+    if (el.dataset.export==='csv') download('worklog-all-'+todayIso()+'.csv', csvText(liveOrders()), 'text/csv;charset=utf-8');
+    else download('worklog-backup-'+todayIso()+'.json', JSON.stringify(DB, null, 2), 'application/json');
+  });
+  on('[data-import]', 'click', ()=>{ const f = document.getElementById('importFile'); if (f) f.click(); });
+  const imp = document.getElementById('importFile');
+  if (imp) imp.addEventListener('change', ()=>{
+    const file = imp.files && imp.files[0]; if (!file) return;
+    const r = new FileReader();
+    r.onload = ()=>{
+      try {
+        const d = JSON.parse(String(r.result));
+        if (!d || !Array.isArray(d.orders) || !Array.isArray(d.equipment)) throw new Error('bad');
+        if (!confirm('استيراد النسخة دي؟ هيستبدل البيانات الحالية ('+liveOrders().length+' عمل).')) return;
+        DB = normalize(d); saveDB(); toast('تم استيراد النسخة'); render();
+      } catch(e) { alert('الملف مش نسخة صحيحة من البرنامج.'); }
+    };
+    r.readAsText(file);
+  });
+  on('[data-wipe]', 'click', ()=>{
+    if (!confirm('مسح كل البيانات من المتصفح؟ (اعمل تصدير الأول)')) return;
+    if (!confirm('تأكيد أخير: مسح كل الأعمال والمعدات المضافة؟')) return;
+    localStorage.removeItem(LS_KEY); DB = freshDB(); saveDB(); toast('تم المسح'); render();
+  });
+}
+function readLogFilters(){
+  const v = id => { const e = document.getElementById(id); return e ? e.value : ''; };
+  state.logFrom = v('lFrom') || state.logFrom;
+  state.logTo = v('lTo') || state.logTo;
+  state.f = { eq: v('lEq'), type: v('lType'), status: v('lStatus'), exec: v('lExec'), q: v('lQ') };
+}
+function addPhotos(files, input){
+  state.formPhotos = state.formPhotos || [];
+  const room = 6 - state.formPhotos.length;
+  if (room <= 0) { toast('الحد الأقصى 6 صور', 'err'); input.value=''; return; }
+  const picked = Array.from(files || []).slice(0, room);
+  if ((files||[]).length > room) toast('تم أخذ '+room+' صور بس (الحد 6)');
+  picked.forEach(file=>{
+    const reader = new FileReader();
+    reader.onload = ()=>{
+      const img = new Image();
+      img.onload = ()=>{
+        const max = 900; let w = img.width, hh = img.height;
+        const s = Math.min(1, max / Math.max(w, hh));
+        w = Math.round(w*s); hh = Math.round(hh*s);
+        const c = document.createElement('canvas'); c.width=w; c.height=hh;
+        c.getContext('2d').drawImage(img, 0, 0, w, hh);
+        state.formPhotos.push(c.toDataURL('image/jpeg', 0.72));
+        const thumbs = document.getElementById('fThumbs');
+        if (thumbs) thumbs.innerHTML = state.formPhotos.map((p,i)=>'<div class="thumb"><img src="'+p+'" alt=""><button type="button" data-unphoto="'+i+'">×</button></div>').join('');
+        const cnt = document.getElementById('fPhotoCount');
+        if (cnt) cnt.textContent = state.formPhotos.length+' / 6 صور';
+        if (thumbs) thumbs.querySelectorAll('[data-unphoto]').forEach(b=>b.addEventListener('click', ()=>{
+          state.formPhotos.splice(Number(b.dataset.unphoto),1);
+          thumbs.innerHTML = state.formPhotos.map((p,i)=>'<div class="thumb"><img src="'+p+'" alt=""><button type="button" data-unphoto="'+i+'">×</button></div>').join('');
+          const c2 = document.getElementById('fPhotoCount'); if (c2) c2.textContent = state.formPhotos.length+' / 6 صور';
+          thumbs.querySelectorAll('[data-unphoto]').forEach(b2=>b2.addEventListener('click', ()=>b2.click()));
+        }));
+      };
+      img.src = reader.result;
+    };
+    reader.readAsDataURL(file);
+  });
+  input.value = '';
+}
+
+/* ===================== demo data (for preview only) ===================== */
+function seedDemo(){
+  if (DB.orders.length) return;
+  const t = todayIso();
+  const add = (date, eqId, type, status, shift, desc, stop, hours, execs)=>{
+    const num = nextNumber(); DB.seq = parseInt(num.replace(/\D/g,''),10);
+    DB.orders.push({ id:uid('wo'), number:num, date, shift, status, equipmentId:eqId, workType:type,
+      description:desc, stopReason:stop||'', hours, executorIds:execs, photos:[], createdAt:nowIso(), updatedAt:nowIso(), deleted:false, history:[] });
+  };
+  add(t, 'eq1', 'وقائي', 'مكتمل', 'صباحية A', 'تغيير زيت وفحص مستوى العزل للمحول الرئيسى للوحدة 6', '', 4, ['ex1','ex2']);
+  add(t, 'eq5', 'اختبار', 'مكتمل', 'صباحية A', 'اختبار دوري لمحول الربط 1 — النتائج مطابقة', '', 2.5, ['ex3']);
+  add(t, 'eq8', 'علاجي', 'متوقف', 'مسائية', 'ارتفاع حرارة في وصلة دائرة كفر الزيات 1', 'انتظار موافقة التشغيل', 3, ['ex2','ex4']);
+  add(t, 'eq11', 'فحص', 'جارٍ', 'مسائية', 'فحص ميكانيكي لقاطع GCB 6 بعد التشغيل', '', 1.5, ['ex4','ex5']);
+  add(t, 'eq3', 'تعديل', 'مكتمل', 'ليلية', 'تعديل مسار كابلات التحكم في المحول المساعد للوحدة 6', '', 5, ['ex5']);
+  const p2 = addDays(t, -2);
+  add(p2, 'eq6', 'وقائي', 'مكتمل', 'صباحية A', 'صيانة وقائية لمحول الربط 2 — تنظيف وربط الأطراف', '', 3.5, ['ex1']);
+  add(p2, 'eq12', 'فحص', 'مكتمل', 'مسائية', 'فحص بصري لقاطع GCB 7 بعد أعمال الصيانة', '', 2, ['ex3','ex4']);
+  DB.dayNotes[addDays(t, -3)] = { kind:'عطلة', note:'عطلة أسبوعية' };
+  saveDB();
+}
+
+/* ===================== boot ===================== */
+function boot(){
+  if (new URLSearchParams(location.search).get('demo') === '1') seedDemo();
+  const hash = (location.hash||'').replace(/^#\/?/, '');
+  if (TABS.some(t=>t[0]===hash)) state.screen = hash;
+  render();
+}
+boot();
+</script>
+</body>
+</html>

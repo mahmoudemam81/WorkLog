@@ -3,6 +3,9 @@ name: Build Work Log (native Win32 x86)
 on:
   push:
     branches: [main]
+    paths-ignore:
+      - 'docs/**'
+      - '**.md'
   workflow_dispatch:
 
 permissions:
