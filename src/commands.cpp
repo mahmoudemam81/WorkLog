@@ -254,6 +254,7 @@ void ActEditSelectedOrder() {
 }
 
 void ActClearForm() {
+    App& a = A();
     ResetForm();
     Navigate(SC_NEW);
     SetFieldValue(ID_NEW_DATE, a.formDate);
