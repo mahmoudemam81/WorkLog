@@ -110,6 +110,11 @@ tbody tr:hover{background:#FAFBFD}
   table td:first-child{border-bottom:1px dashed var(--line);padding-bottom:8px;font-weight:700}
 }
 .empty{padding:18px 10px;text-align:center;color:var(--muted);font-size:13px;background:var(--statusbar);border-radius:11px}
+/* persistent save banner: stays until a write really succeeds */
+#saveErr{display:none;align-items:flex-start;gap:8px;flex-wrap:wrap;background:var(--redBg);border-bottom:1px solid var(--redBd);color:#7F1D1D;padding:10px 12px;font-size:13px;line-height:1.55}
+#saveErr.warn-soft{background:var(--amberBg);border-bottom-color:var(--amberBd);color:#7C2D12}
+#saveErr .se-body{flex:1 1 200px}
+#saveErr b{font-weight:800}
 /* note banner */
 .banner{display:flex;gap:10px;align-items:flex-start;border-radius:12px;padding:11px 12px;font-size:13px;margin-bottom:11px;border:1px solid}
 .banner.warn{background:var(--amberBg);border-color:var(--amberBd);color:#7C2D12}
@@ -183,6 +188,7 @@ tbody tr:hover{background:#FAFBFD}
     </div>
   </header>
   <nav class="tabs" id="tabs"></nav>
+  <div id="saveErr"></div>
   <main id="main"></main>
 </div>
 <div id="modalRoot"></div>
@@ -219,7 +225,7 @@ const DEFAULT_EQUIPMENT = [
 const DEFAULT_EXECUTORS = ['أحمد سامي عبد الله','ياسمين محمد عبد الله','مصطفى كامل حسن','محمود عبد الرحمن','كريم فتحي'];
 const DEFAULT_SHIFTS = ['صباحية A','مسائية','ليلية'];
 
-let DB = loadDB();
+let DB = null;   // loaded in boot(), once the storage layer below is ready
 const state = {
   screen: 'home',
   homeDate: todayIso(),
@@ -249,9 +255,59 @@ function uid(p){ return (p||'id')+'-'+Date.now().toString(36)+Math.random().toSt
 function nowIso(){ return new Date().toISOString(); }
 function toast(msg, cls){ const t = document.getElementById('toast'); t.textContent = msg; t.className = 'toast on'+(cls==='err'?' err':''); clearTimeout(toast._t); toast._t = setTimeout(()=>{ t.className='toast'; }, 2600); }
 
+/* ---------- storage: every write says what really happened ---------- */
+let MEMSTORE = null, STORAGE_OK = true, LAST_SAVE = { ok: true, at: 0 };
+let QUOTA_BYTES = 5 * 1024 * 1024;   // usual per-origin allowance; corrected if a real write hits the ceiling
+
+function lsGet(k){
+  try { const v = localStorage.getItem(k); STORAGE_OK = true; return v; }
+  catch(e) { STORAGE_OK = false; return MEMSTORE; }
+}
+function lsWrite(k, v){
+  try { localStorage.setItem(k, v); STORAGE_OK = true; return { ok: true }; }
+  catch(e) {
+    STORAGE_OK = false;
+    const name = (e && e.name) || '';
+    const quota = /quota/i.test(name) || (e && (e.code === 22 || e.code === 1014));
+
+    const blocked = name === 'SecurityError' || name === 'InvalidAccessError';
+    return { ok: false, reason: quota ? 'quota' : (blocked ? 'blocked' : 'other'), name: name || String(e) };
+  }
+}
+function lsDel(k){ try { localStorage.removeItem(k); } catch(e) {} MEMSTORE = null; }
+function payloadBytes(obj){ try { return JSON.stringify(obj).length * 2; } catch(e) { return 0; } }  // UTF-16
+function fmtKB(b){ return (b / 1024).toFixed(b > 1024 * 500 ? 0 : 1) + ' كيلوبايت'; }
+function usageNow(){ const used = payloadBytes(DB); return { used, limit: QUOTA_BYTES, pct: used / QUOTA_BYTES }; }
+
+function saveErrText(res){
+  if (res.reason === 'quota') return 'المساحة المتاحة في المتصفح امتلأت، والعمل مش اتحفظ على الجهاز. صدّر نسخة JSON دلوقتي، وبعدها امسح صور قديمة أو أعمال مش محتاجها، وجرّب تحفظ تاني.';
+  if (res.reason === 'blocked') return 'المتصفح مش سامح بالحفظ على الجهاز (وضع خاص أو فتح الملف مباشرة)، والعمل في الذاكرة بس وهيتشال أول ما تقفل الصفحة. صدّر نسخة JSON دلوقتي.';
+  return 'حصل خطأ والمعلومات مش اتحفظت على الجهاز. جرّب تحفظ تاني، ولو المشكلة فضلت صدّر نسخة JSON.';
+}
+function showBanner(html, soft){
+  const el = document.getElementById('saveErr');
+  if (!el) return;
+  el.innerHTML = '<div class="se-body">' + html + '</div>'
+    + '<div class="row tight"><button class="btn sm" data-export="json">تصدير JSON</button>'
+    + '<button class="btn sm ghost" data-dismiss="1">إخفاء</button></div>';
+  el.classList.toggle('warn-soft', !!soft);
+  el.style.display = 'flex';
+}
+function showSaveError(res){
+  showBanner('<b>مش اتحفظ</b> — ' + esc(saveErrText(res)), false);
+}
+function hideBanner(){ const el = document.getElementById('saveErr'); if (el) el.style.display = 'none'; }
+function maybeWarnQuota(){
+  const u = usageNow();
+  if (u.pct >= 0.7) {
+    showBanner('<b>قربت من حد التخزين</b> — مستخدم ' + Math.round(u.pct * 100) + '% من المساحة المتاحة ('
+      + fmtKB(u.used) + '). صدّر نسخة JSON، وامسح الصور القديمة عشان تضمن إن الحفظ الجاي ينجح.', true);
+  }
+}
+
 function loadDB(){
   try {
-    const raw = localStorage.getItem(LS_KEY);
+    const raw = lsGet(LS_KEY);
     if (raw) {
       const d = JSON.parse(raw);
       if (d && Array.isArray(d.equipment) && Array.isArray(d.orders)) return normalize(d);
@@ -277,8 +333,24 @@ function normalize(d){
   return d;
 }
 function saveDB(){
-  try { localStorage.setItem(LS_KEY, JSON.stringify(DB)); }
-  catch(e){ toast('مساحة التخزين في المتصفح امتلأت — امسح بعض الصور أو صدّر نسخة احتياطية', 'err'); }
+  const res = lsWrite(LS_KEY, JSON.stringify(DB));
+  LAST_SAVE = Object.assign({ at: Date.now() }, res);
+  if (res.ok) { hideBanner(); maybeWarnQuota(); } else { showSaveError(res); }
+  return res;
+}
+/* persist a candidate state without touching DB (used by import) */
+function tryPersist(obj){
+  const res = lsWrite(LS_KEY, JSON.stringify(obj));
+  LAST_SAVE = Object.assign({ at: Date.now() }, res);
+  if (res.ok) { hideBanner(); maybeWarnQuota(); } else { showSaveError(res); }
+  return res;
+}
+/* save + success toast only when it really saved */
+function saveOrWarn(okMsg){
+  const res = saveDB();
+  if (res.ok) { if (okMsg) toast(okMsg); }
+  else { toast('مش اتحفظ على الجهاز — شوف التحذير فوق', 'err'); }
+  return res.ok;
 }
 function eqById(id){ return DB.equipment.find(e=>e.id===id) || null; }
 function eqName(id){ const e = eqById(id); return e ? e.name : 'معدة محذوفة'; }
@@ -510,6 +582,7 @@ function saveForm(){
   const hrs = Number(f.hoursRaw);
   const ed = state.editingId ? DB.orders.find(o=>o.id===state.editingId) : null;
   if (ed) {
+    const beforeEdit = JSON.parse(JSON.stringify(ed));
     const history = (ed.history||[]).slice();
     const watch = ['date','shift','status','equipmentId','workType','description','stopReason','hours','executorIds'];
     watch.forEach(k=>{
@@ -522,19 +595,39 @@ function saveForm(){
       description:f.description, stopReason: f.status==='متوقف' ? f.stopReason : '',
       hours: hrs, executorIds:f.executorIds, photos:f.photos, updatedAt: nowIso(), history
     });
-    saveDB(); toast('تم حفظ التعديل');
+    const res = saveDB();
+    if (!res.ok) {
+      Object.assign(ed, beforeEdit);          // keep memory equal to what is really stored
+      errBox.style.display = 'block'; errBox.textContent = saveErrText(res);
+      window.scrollTo(0, 0);
+      return;                                  // stay on the form, everything typed stays
+    }
+    toast('تم حفظ التعديل');
     state.screen='log'; state.editingId=null; render(); return;
   }
   const num = nextNumber();
-  if (DB.dayNotes[f.date]) delete DB.dayNotes[f.date];   // a day with work is not a no-work day
+  const seqBefore = DB.seq;
+  const noteBefore = DB.dayNotes[f.date];
+  delete DB.dayNotes[f.date];                             // a day with work is not a no-work day
   DB.seq = Math.max(DB.seq||0, parseInt(num.replace(/\D/g,''),10));
-  DB.orders.push({
+  const fresh = {
     id: uid('wo'), number: num, date:f.date, shift:f.shift, status:f.status, equipmentId:f.equipmentId,
     workType:f.workType, description:f.description, stopReason: f.status==='متوقف'?f.stopReason:'',
     hours: hrs, executorIds:f.executorIds, photos:f.photos, createdAt: nowIso(), updatedAt: nowIso(),
     deleted:false, history:[]
-  });
-  saveDB(); toast('تم حفظ العمل '+num);
+  };
+  DB.orders.push(fresh);
+  const res = saveDB();
+  if (!res.ok) {
+    // not stored: take it back out so a retry cannot duplicate it, and stay on the form
+    DB.orders = DB.orders.filter(o => o.id !== fresh.id);
+    DB.seq = seqBefore;
+    if (noteBefore) DB.dayNotes[f.date] = noteBefore;
+    errBox.style.display = 'block'; errBox.textContent = saveErrText(res);
+    window.scrollTo(0, 0);
+    return;
+  }
+  toast('تم حفظ العمل '+num);
   state.screen='home'; state.homeDate=f.date; state.editingId=null; state.formExec=[]; state.formPhotos=[]; render();
 }
 
@@ -674,7 +767,9 @@ function screenSettings(){
      + '<button class="btn danger grow" data-wipe="1">مسح كل البيانات</button></div>'
      + '<input type="file" id="importFile" accept="application/json,.json" style="display:none">'
      + '<div class="mut" style="margin-top:8px">عدد الأعمال المحفوظة: '+DB.orders.filter(o=>!o.deleted).length
-     + ' · المحذوفات: '+DB.orders.filter(o=>o.deleted).length+'</div></div>';
+     + ' · المحذوفات: '+DB.orders.filter(o=>o.deleted).length+'</div>'
+     + '<div class="mut" style="margin-top:4px">المستخدم من مساحة المتصفح: '+fmtKB(usageNow().used)
+     + ' ('+Math.round(usageNow().pct*100)+'% من المساحة المتاحة)</div></div>';
   return h;
 }
 
@@ -752,7 +847,7 @@ function noWorkModal(iso){
     if (ordersOf(iso).length) { alert('في '+ordersOf(iso).length+' عمل مسجل في اليوم ده — امسحهم الأول لو اليوم فعلاً بدون أعمال.'); return; }
     const k = (root.querySelector('#mKind .chip.on')||{}).dataset.kind;
     DB.dayNotes[iso] = { kind:k, note:(root.querySelector('#mNote').value||'').trim() };
-    saveDB(); closeModal(); toast('تم تسجيل اليوم'); render();
+    if (saveOrWarn('تم تسجيل اليوم')) { closeModal(); render(); }
   });
   root.querySelector('[data-cancel]').addEventListener('click', closeModal);
 }
@@ -773,9 +868,9 @@ function equipmentModal(id){
       const code = 'EQ-'+pad(DB.equipment.length+1);
       const ne = { id: uid('eq'), code, name, type, state: st };
       DB.equipment.push(ne); state.eqSel = ne.id;
-      if (state.screen==='new') { saveDB(); closeModal(); render(); toast('اتضافت المعدة: '+name); return; }
+      if (state.screen==='new') { if (saveOrWarn('اتضافت المعدة: '+name)) { closeModal(); render(); } return; }
     }
-    saveDB(); closeModal(); toast('تم الحفظ'); render();
+    if (saveOrWarn('تم الحفظ')) { closeModal(); render(); }
   });
   root.querySelector('[data-cancel]').addEventListener('click', closeModal);
 }
@@ -856,16 +951,19 @@ function bindScreen(){
   on('[data-del]', 'click', el=>{
     const o = DB.orders.find(x=>x.id===el.dataset.del); if(!o) return;
     if (!confirm('حذف العمل '+o.number+'؟ هيروح للمحذوفات وتقدر تستعيده.')) return;
-    o.deleted = true; o.deletedAt = nowIso(); saveDB(); toast('اتحذف — موجود في المحذوفات'); render();
+    o.deleted = true; o.deletedAt = nowIso();
+    if (saveOrWarn('اتحذف — موجود في المحذوفات')) render(); else { o.deleted = false; delete o.deletedAt; render(); }
   });
   on('[data-restore]', 'click', el=>{
     const o = DB.orders.find(x=>x.id===el.dataset.restore); if(!o) return;
-    o.deleted = false; delete o.deletedAt; saveDB(); toast('تم استعادة العمل '+o.number); render();
+    o.deleted = false; delete o.deletedAt;
+    if (saveOrWarn('تم استعادة العمل '+o.number)) render();
   });
   on('[data-purge]', 'click', el=>{
     const o = DB.orders.find(x=>x.id===el.dataset.purge); if(!o) return;
     if (!confirm('حذف نهائي للعمل '+o.number+'؟ مش هينفع ترجعه.')) return;
-    DB.orders = DB.orders.filter(x=>x.id!==o.id); saveDB(); toast('اتحذف نهائيًا'); render();
+    const kept = DB.orders; DB.orders = DB.orders.filter(x=>x.id!==o.id);
+    if (saveOrWarn('اتحذف نهائيًا')) render(); else { DB.orders = kept; render(); }
   });
   on('[data-page]', 'click', el=>{ state.page = Math.max(1, state.page + Number(el.dataset.page)); render(); });
   on('[data-lapply]', 'click', ()=>{ readLogFilters(); state.page = 1; render(); });
@@ -932,24 +1030,39 @@ function bindScreen(){
     const used = DB.orders.filter(o=>o.equipmentId===e.id).length;
     if (used) { alert('مش هينفع تحذف «'+e.name+'» لأن عليها '+used+' عمل مسجل.'); return; }
     if (!confirm('حذف المعدة «'+e.name+'»؟')) return;
-    DB.equipment = DB.equipment.filter(x=>x.id!==e.id); saveDB(); render();
+    const kept = DB.equipment; DB.equipment = DB.equipment.filter(x=>x.id!==e.id);
+    if (!saveOrWarn()) { DB.equipment = kept; } render();
   });
-  on('[data-exadd]', 'click', ()=>promptModal('إضافة منفذ','اسم المنفذ','', v=>{ DB.executors.push({id:uid('ex'), name:v}); saveDB(); render(); }));
+  on('[data-exadd]', 'click', ()=>promptModal('إضافة منفذ','اسم المنفذ','', v=>{
+    DB.executors.push({id:uid('ex'), name:v});
+    if (!saveOrWarn()) DB.executors.pop();
+    render();
+  }));
   on('[data-exedit]', 'click', el=>{
     const x = DB.executors.find(y=>y.id===el.dataset.exedit);
-    promptModal('تعديل منفذ','اسم المنفذ', x.name, v=>{ x.name=v; saveDB(); render(); });
+    promptModal('تعديل منفذ','اسم المنفذ', x.name, v=>{ const old = x.name; x.name = v; if (!saveOrWarn()) x.name = old; render(); });
   });
   on('[data-exdel]', 'click', el=>{
     const x = DB.executors.find(y=>y.id===el.dataset.exdel);
     const used = DB.orders.filter(o=>(o.executorIds||[]).indexOf(x.id)>=0).length;
     if (used) { alert('مش هينفع تحذف «'+x.name+'» لأن عليه '+used+' عمل مسجل.'); return; }
     if (!confirm('حذف المنفذ «'+x.name+'»؟')) return;
-    DB.executors = DB.executors.filter(y=>y.id!==x.id); saveDB(); render();
+    const kept = DB.executors; DB.executors = DB.executors.filter(y=>y.id!==x.id);
+    if (!saveOrWarn()) DB.executors = kept; render();
   });
-  on('[data-shiftadd]', 'click', ()=>promptModal('إضافة وردية','اسم الوردية','', v=>{ DB.shifts.push(v); saveDB(); render(); }));
+  on('[data-shiftadd]', 'click', ()=>promptModal('إضافة وردية','اسم الوردية','', v=>{
+    DB.shifts.push(v);
+    if (!saveOrWarn()) DB.shifts.pop();
+    render();
+  }));
   on('[data-shiftedit]', 'click', el=>{
     const i = Number(el.dataset.shiftedit);
-    promptModal('تعديل وردية','اسم الوردية', DB.shifts[i], v=>{ const old = DB.shifts[i]; DB.shifts[i]=v; DB.orders.forEach(o=>{ if(o.shift===old) o.shift=v; }); saveDB(); render(); });
+    promptModal('تعديل وردية','اسم الوردية', DB.shifts[i], v=>{
+      const old = DB.shifts[i]; const touched = DB.orders.filter(o=>o.shift===old);
+      DB.shifts[i] = v; touched.forEach(o=>{ o.shift = v; });
+      if (!saveOrWarn()) { DB.shifts[i] = old; touched.forEach(o=>{ o.shift = old; }); }
+      render();
+    });
   });
   on('[data-shiftdel]', 'click', el=>{
     const i = Number(el.dataset.shiftdel), old = DB.shifts[i];
@@ -957,7 +1070,8 @@ function bindScreen(){
     const used = DB.orders.filter(o=>o.shift===old).length;
     if (used) { alert('مش هينفع تحذف الوردية دي لأن عليها '+used+' عمل مسجل.'); return; }
     if (!confirm('حذف الوردية «'+old+'»؟')) return;
-    DB.shifts.splice(i,1); saveDB(); render();
+    const removed = DB.shifts[i]; DB.shifts.splice(i,1);
+    if (!saveOrWarn()) DB.shifts.splice(i,0,removed); render();
   });
   on('[data-export]', 'click', el=>{
     if (el.dataset.export==='csv') download('worklog-all-'+todayIso()+'.csv', csvText(liveOrders()), 'text/csv;charset=utf-8');
@@ -973,7 +1087,10 @@ function bindScreen(){
         const d = JSON.parse(String(r.result));
         if (!d || !Array.isArray(d.orders) || !Array.isArray(d.equipment)) throw new Error('bad');
         if (!confirm('استيراد النسخة دي؟ هيستبدل البيانات الحالية ('+liveOrders().length+' عمل).')) return;
-        DB = normalize(d); saveDB(); toast('تم استيراد النسخة'); render();
+        const cand = normalize(d);
+        const res = tryPersist(cand);
+        if (!res.ok) { toast('الاستيراد مش اتحفظ على الجهاز — شوف التحذير فوق', 'err'); return; }
+        DB = cand; toast('تم استيراد النسخة'); render();
       } catch(e) { alert('الملف مش نسخة صحيحة من البرنامج.'); }
     };
     r.readAsText(file);
@@ -981,7 +1098,10 @@ function bindScreen(){
   on('[data-wipe]', 'click', ()=>{
     if (!confirm('مسح كل البيانات من المتصفح؟ (اعمل تصدير الأول)')) return;
     if (!confirm('تأكيد أخير: مسح كل الأعمال والمعدات المضافة؟')) return;
-    localStorage.removeItem(LS_KEY); DB = freshDB(); saveDB(); toast('تم المسح'); render();
+    const prev = DB;
+    lsDel(LS_KEY); DB = freshDB();
+    if (!saveOrWarn('تم المسح')) DB = prev;
+    render();
   });
 }
 function readLogFilters(){
@@ -1047,11 +1167,23 @@ function seedDemo(){
 }
 
 /* ===================== boot ===================== */
+function wireBanner(){
+  const el = document.getElementById('saveErr');
+  if (!el) return;
+  el.addEventListener('click', e => {
+    if (e.target.closest('[data-export]')) download('worklog-backup-'+todayIso()+'.json', JSON.stringify(DB, null, 2), 'application/json');
+    if (e.target.closest('[data-dismiss]')) hideBanner();
+  });
+}
 function boot(){
+  wireBanner();
+  DB = loadDB();
   if (new URLSearchParams(location.search).get('demo') === '1') seedDemo();
   const hash = (location.hash||'').replace(/^#\/?/, '');
   if (TABS.some(t=>t[0]===hash)) state.screen = hash;
   render();
+  if (!STORAGE_OK) showSaveError({ reason: 'blocked' });
+  else maybeWarnQuota();
 }
 boot();
 </script>
