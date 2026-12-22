@@ -424,6 +424,12 @@ void DrawContent(Graphics& g) {
     default: break;
     }
     g.Restore(st);
+    // a box behind every native EDIT so the fields read as fields (and show up in the
+    // rendered screenshots, where the native controls themselves are not drawn)
+    for (size_t i = 0; i < a.fields.size(); i++) {
+        FillRound(g, a.fields[i].r, S(8), kCard);
+        StrokeRound(g, a.fields[i].r, S(8), kFieldBorder, 1.0f);
+    }
     for (size_t i = 0; i < a.buttons.size(); i++) {
         DrawButton(g, a.buttons[i], a.buttons[i].id == a.hotButton);
     }

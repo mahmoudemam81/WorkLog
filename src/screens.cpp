@@ -93,14 +93,14 @@ void LayoutScreen(int screen) {
         }
         g_homeTable = Rect(c.x, cy + S(84) + gap, c.w, c.bottom() - (cy + S(84) + gap));
         vector<Column> cols;
-        cols.push_back(Column(L"رقم العمل", 110, AL_CENTER));
-        cols.push_back(Column(L"المعدة", 250, AL_RIGHT));
-        cols.push_back(Column(L"نوع العمل", 120, AL_CENTER));
-        cols.push_back(Column(L"الحالة", 120, AL_CENTER));
-        cols.push_back(Column(L"الوردية", 110, AL_CENTER));
-        cols.push_back(Column(L"المنفذين", 220, AL_RIGHT));
-        cols.push_back(Column(L"المدة", 90, AL_CENTER));
-        cols.push_back(Column(L"الوصف", 300, AL_RIGHT));
+        cols.push_back(Column(L"رقم العمل", 100, AL_CENTER));
+        cols.push_back(Column(L"المعدة", 220, AL_RIGHT));
+        cols.push_back(Column(L"نوع العمل", 110, AL_CENTER));
+        cols.push_back(Column(L"الحالة", 110, AL_CENTER));
+        cols.push_back(Column(L"الوردية", 95, AL_CENTER));
+        cols.push_back(Column(L"المنفذين", 175, AL_RIGHT));
+        cols.push_back(Column(L"المدة", 75, AL_CENTER));
+        cols.push_back(Column(L"الوصف", 250, AL_RIGHT));
         a.table.Set(g_homeTable, cols, S(38), S(36));
         a.table.rowCount = (int)a.homeOrders.size();
         a.table.sel = a.homeSel;
@@ -113,7 +113,7 @@ void LayoutScreen(int screen) {
         int inner = g_newCard.x + S(20);
         int innerW = g_newCard.w - S(40);
         int rowH = S(58);
-        int top = g_newCard.y + S(20);
+        int top = g_newCard.y + S(64);
         int colW = (innerW - S(24)) / 2;
         int rightCol = inner;
         int leftCol = inner + colW + S(24);
