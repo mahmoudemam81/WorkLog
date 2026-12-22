@@ -98,7 +98,7 @@ jobs:
           $lines = @(
             ('call "' + $vcvars + '"'),
             'cl /nologo /W3 /O2 /MT /GS- /EHsc /std:c++17 /utf-8 /DUNICODE /D_UNICODE /D_WIN32_WINNT=0x0601 /DWINVER=0x0601 /DNOMINMAX /D_CRT_SECURE_NO_WARNINGS /wd4996 /Fobuild\tests\ /I. /Isrc /Isqlite /c tests\worklog_tests.cpp',
-            'cl /nologo /MT /EHsc build\app.obj build\models.obj build\db.obj build\biz_rules.obj build\biz_reports.obj build\biz_backup.obj build\sqlite3.obj build\tests\worklog_tests.obj /link /SUBSYSTEM:CONSOLE /MACHINE:X86 /OUT:dist\native\worklog_tests.exe'
+            'cl /nologo /MT /EHsc build\app.obj build\models.obj build\db.obj build\biz_rules.obj build\biz_reports.obj build\biz_backup.obj build\sqlite3.obj build\tests\worklog_tests.obj /link /SUBSYSTEM:CONSOLE /MACHINE:X86 /OUT:dist\native\worklog_tests.exe user32.lib gdi32.lib gdiplus.lib shell32.lib comdlg32.lib ole32.lib advapi32.lib'
           )
           Set-Content -Path build-tests.bat -Value $lines -Encoding ascii
           cmd /c build-tests.bat
