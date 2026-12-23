@@ -489,6 +489,8 @@ bool Db::InsertExecutor(Executor& e, wstring& err) {
 }
 
 bool Db::RenameExecutor(const wstring& id, const wstring& name, wstring& err) {
+    // the same name twice would make the executor picker ambiguous
+    if (ExecutorNameTaken(name, id, err)) { err = L"فيه منفذ بنفس الاسم بالفعل."; return false; }
     Stmt s(db_, "UPDATE Executors SET Name=?2 WHERE Id=?1");
     if (!s.ok()) { err = LastError(); return false; }
     s.Text(1, id); s.Text(2, name);
