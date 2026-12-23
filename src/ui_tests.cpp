@@ -360,7 +360,28 @@ void TestFormResetsAfterSave() {
           L"المسودة اللي ماتحفظتش بتفضل موجودة", FieldValue(ID_NEW_DESC));
 }
 
-// ---- 8) every button on every screen runs without breaking the screen ----
+// ---- 8) the day sheet hands its date to the work form ----
+void TestHomeDateToForm() {
+    App& a = A();
+    a.homeDate = L"2026-12-20";
+    Navigate(SC_HOME);
+    RunCommand(ID_HOME_NEW);
+    Check(a.screen == SC_NEW && a.formDate == L"2026-12-20",
+          L"«تسجيل عمل» من لوحة اليوم بياخد تاريخ اليوم المعروض", a.formDate);
+
+    RunCommand(ID_NEW_CLEAR);
+    Check(a.formDate == L"2026-12-20", L"«عمل جديد» بيفضل على نفس اليوم", a.formDate);
+
+    // opening the tab by hand still starts on today
+    a.formId = L"stale-id";
+    ComputeFrame();
+    ClickCentre(TabRect(SC_NEW));
+    Check(a.formDate == TodayIso() && a.formId.empty(),
+          L"الدخول من تاب «تسجيل عمل» بيفتح بتاريخ النهاردة", a.formDate);
+    a.homeDate = TodayIso();
+}
+
+// ---- 9) every button on every screen runs without breaking the screen ----
 void TestAllButtons() {
     App& a = A();
     int total = 0;
@@ -431,6 +452,7 @@ int RunUiSelfTests(const wstring& reportPath, wstring& out) {
     TestLogRow();
     TestDialogLayout();
     TestFormResetsAfterSave();
+    TestHomeDateToForm();
     TestAllButtons();
     out = g_out;
     out += L"===========================================================\r\n";

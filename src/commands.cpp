@@ -438,6 +438,8 @@ void StartBlankOrder() {
 void ActNewOrder() {
     App& a = A();
     ResetForm();
+    // the work belongs to the day the user is looking at, not to the clock
+    if (IsIsoDate(a.homeDate)) a.formDate = a.homeDate;
     a.formKeep = true;          // this navigation is intentional, do not reset again
     Navigate(SC_NEW);
     SetFieldValue(ID_NEW_HOURS, a.formHours);
@@ -482,7 +484,10 @@ void ActEditSelectedOrder() {
 
 void ActClearForm() {
     App& a = A();
+    wstring keepDate = a.formDate;      // entering a run of works on one day
     ResetForm();
+    if (IsIsoDate(keepDate)) a.formDate = keepDate;
+    a.formKeep = true;
     Navigate(SC_NEW);
     SetFieldValue(ID_NEW_HOURS, a.formHours);
     SetFieldValue(ID_NEW_DESC, L"");

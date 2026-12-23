@@ -425,7 +425,12 @@ function renderChrome(){
   document.getElementById('hdrDate').textContent = longDate(activeDate());
   const nav = document.getElementById('tabs');
   nav.innerHTML = TABS.map(([k,label])=>'<button data-go="'+k+'" class="'+(state.screen===k?'on':'')+'">'+label+'</button>').join('');
-  nav.querySelectorAll('button').forEach(b=>b.addEventListener('click', ()=>{ state.screen = b.dataset.go; if(state.screen!=='new') state.editingId=null; render(); }));
+  nav.querySelectorAll('button').forEach(b=>b.addEventListener('click', ()=>{
+    const k = b.dataset.go;
+    // the tab always starts a new work on today; the day sheet button keeps its day
+    if (k==='new') { openNew(todayIso()); return; }
+    state.screen = k; state.editingId = null; render();
+  }));
 }
 
 /* ===================== router ===================== */
@@ -483,7 +488,7 @@ function screenHome(){
      + (isToday?'':'<button class="btn" data-today="1">اليوم</button>')
      + '</div></div>'
      + '<div class="row tight" style="margin-top:10px">'
-     + '<button class="btn primary grow" data-go="new">+ تسجيل عمل</button>'
+     + '<button class="btn primary grow" data-new="1">+ تسجيل عمل</button>'
      + '<button class="btn grow" data-nowork="1">لا يوجد أعمال</button>'
      + '</div>'
      + '<div class="row tight" style="margin-top:8px">'
@@ -981,6 +986,8 @@ function bindScreen(){
   const m = document.getElementById('main');
   const on = (sel, ev, fn) => m.querySelectorAll(sel).forEach(el=>el.addEventListener(ev, e=>fn(el, e)));
 
+  // «+ تسجيل عمل» on the day sheet opens the form on the day being looked at
+  on('[data-new]', 'click', el=>{ openNew(state.homeDate); });
   on('[data-go]', 'click', el=>{
     const g = el.dataset.go;
     if (g==='new') openNew(todayIso());
