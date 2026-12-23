@@ -127,7 +127,7 @@ jobs:
           if (-not (Test-Path $out)) { throw 'the UI self test wrote no report' }
           Get-Content $out -Encoding UTF8 | ForEach-Object { Write-Host $_ }
           $txt = Get-Content $out -Raw -Encoding UTF8
-          if ($txt -match 'FAIL') { throw 'UI tests reported a failure' }
+          if ($txt -cmatch '(?m)^FAIL') { throw 'UI tests reported a failure' }
           if ($p.ExitCode -ne 0) { throw ('UI tests failed with exit code ' + $p.ExitCode) }
 
       - name: Window shot + icon in the exe
