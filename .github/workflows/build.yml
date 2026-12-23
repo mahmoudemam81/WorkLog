@@ -118,7 +118,11 @@ jobs:
           New-Item -ItemType Directory -Force -Path dist\native\screens | Out-Null
           $out = 'dist\native\screens\uitest.txt'
           if (Test-Path $out) { Remove-Item $out }
-          $p = Start-Process -FilePath 'dist\native\WorkLog.exe' -ArgumentList '--uitest',$out -PassThru -Wait
+          $p = Start-Process -FilePath 'dist\native\WorkLog.exe' -ArgumentList '--uitest',$out -PassThru
+          if (-not $p.WaitForExit(240000)) {
+            Stop-Process -Id $p.Id -Force
+            throw 'the UI self test did not finish in 4 minutes (a modal window is probably waiting)'
+          }
           Write-Host ("uitest exit " + $p.ExitCode)
           if (-not (Test-Path $out)) { throw 'the UI self test wrote no report' }
           Get-Content $out -Encoding UTF8 | ForEach-Object { Write-Host $_ }
