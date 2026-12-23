@@ -114,6 +114,7 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE hPrev, LPWSTR lpCmdLine, int nCmd
     wstring dateArg;
     wstring uiTestPath;
     wstring dialogShotFolder;
+    wstring formShotFolder;
     bool shotMode = false;
     for (int i = 1; i < argc; i++) {
         if (lstrcmpiW(argv[i], L"--screenshots") == 0 && i + 1 < argc) {
@@ -131,6 +132,9 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE hPrev, LPWSTR lpCmdLine, int nCmd
             i++;
         } else if (lstrcmpiW(argv[i], L"--dialogshots") == 0 && i + 1 < argc) {
             dialogShotFolder = argv[i + 1];
+            i++;
+        } else if (lstrcmpiW(argv[i], L"--formshot") == 0 && i + 1 < argc) {
+            formShotFolder = argv[i + 1];
             i++;
         }
     }
@@ -166,7 +170,7 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE hPrev, LPWSTR lpCmdLine, int nCmd
         return 1;
     }
 
-    if (!openNotice.empty() && !shotMode && windowShotPath.empty()) {
+    if (!openNotice.empty() && !shotMode && windowShotPath.empty() && formShotFolder.empty()) {
         MessageBoxW(a.hwnd, openNotice.c_str(), L"سجل الأعمال اليومية", MB_OK | MB_ICONINFORMATION);
     }
 
@@ -222,6 +226,32 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE hPrev, LPWSTR lpCmdLine, int nCmd
             WriteFile(h, utf.data(), (DWORD)utf.size(), &written, nullptr);
             CloseHandle(h);
         }
+    } else if (!formShotFolder.empty()) {
+        // proof shot for the date rule: the work form takes the day on the day sheet,
+        // while the «تسجيل عمل» tab starts a new work on today
+        EnsureFolder(formShotFolder);
+        SeedDemoData();
+        a.homeDate = IsIsoDate(dateArg) ? dateArg : wstring(L"2026-12-20");
+        Navigate(SC_HOME);
+        LoadHome();
+        LayoutScreen(SC_HOME);
+        ActNewOrder();                 // what the day sheet button does
+        DWORD until = GetTickCount() + 600;
+        MSG m;
+        while (GetTickCount() < until) {
+            while (PeekMessageW(&m, nullptr, 0, 0, PM_REMOVE)) { TranslateMessage(&m); DispatchMessageW(&m); }
+            Sleep(20);
+        }
+        CaptureWindow(JoinPath(formShotFolder, L"form-from-sheet.png"));
+        Navigate(SC_HOME);
+        LoadHome();
+        Navigate(SC_NEW);              // the tab, opened by hand
+        until = GetTickCount() + 600;
+        while (GetTickCount() < until) {
+            while (PeekMessageW(&m, nullptr, 0, 0, PM_REMOVE)) { TranslateMessage(&m); DispatchMessageW(&m); }
+            Sleep(20);
+        }
+        CaptureWindow(JoinPath(formShotFolder, L"form-from-tab.png"));
     } else if (!windowShotPath.empty()) {
         DWORD until = GetTickCount() + 700;
         MSG m;

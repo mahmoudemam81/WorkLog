@@ -175,6 +175,21 @@ jobs:
           $shots | ForEach-Object { Write-Host ("  " + $_.Name + " " + $_.Length) }
           if ($shots.Count -lt 5) { throw 'not all dialog screenshots were produced' }
 
+      - name: Form date shots (يوم اللوحة ← الفورم، والتاب ← النهاردة)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $dir = "dist\native\screens\forms"
+          New-Item -ItemType Directory -Force -Path $dir | Out-Null
+          $p = Start-Process -FilePath 'dist\native\WorkLog.exe' -ArgumentList '--formshot',$dir -PassThru
+          if (-not $p.WaitForExit(120000)) {
+            Stop-Process -Id $p.Id -Force
+            throw 'the form date screenshot run did not finish'
+          }
+          $shots = Get-ChildItem $dir -Filter *.png -ErrorAction SilentlyContinue
+          $shots | ForEach-Object { Write-Host ("  " + $_.Name + " " + $_.Length) }
+          if ($shots.Count -lt 2) { throw 'the two form date screenshots were not produced' }
+
       - name: Commit exe + screenshots to dist/native
         shell: pwsh
         run: |
