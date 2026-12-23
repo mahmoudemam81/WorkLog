@@ -327,8 +327,15 @@ void TestAllButtons() {
 void TestLogRow() {
     App& a = A();
     Navigate(SC_LOG);
+    // the dropdown sweep left filters behind: clear them so the saved work shows
     a.logFrom = L"2026-01-01";
     a.logTo = L"2026-12-31";
+    a.logEquipId.clear();
+    a.logType.clear();
+    a.logStatus.clear();
+    a.logExecId.clear();
+    a.logSearch.clear();
+    a.logTrash = false;
     LoadLog();
     LayoutScreen(SC_LOG);
     if (a.logRows.empty()) {
