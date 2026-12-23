@@ -745,15 +745,25 @@ void Navigate(int screen) {
     if (a.hwnd) InvalidateRect(a.hwnd, nullptr, FALSE);
 }
 
+// a form the user has not written anything into yet (only the date may be set)
+static bool FormIsBlank() {
+    App& a = A();
+    if (!a.formDesc.empty() || !a.formStop.empty()) return false;
+    if (!a.formExecutors.empty() || !a.formPhotos.empty()) return false;
+    if (!a.formHours.empty() && a.formHours != L"0") return false;
+    return true;
+}
+
 void ReloadCurrent() {
     App& a = A();
     LoadAllLists();
     switch (a.screen) {
     case SC_HOME: LoadHome(); break;
     case SC_NEW:
-        // opening the tab by hand starts a new work; a form opened from
-        // «تسجيل عمل» or «تعديل» keeps what it holds (formKeep)
-        if (!a.formKeep && !a.formId.empty()) StartBlankOrder();
+        // opening the tab by hand starts a new work on today; a form opened from
+        // «تسجيل عمل»، «تعديل» أو «عمل جديد» keeps what it holds (formKeep),
+        // and a draft the user has already written into is never wiped
+        if (!a.formKeep && (!a.formId.empty() || FormIsBlank())) StartBlankOrder();
         a.formKeep = false;
         break;
     case SC_LOG: LoadLog(); break;

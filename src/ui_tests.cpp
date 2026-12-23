@@ -372,12 +372,22 @@ void TestHomeDateToForm() {
     RunCommand(ID_NEW_CLEAR);
     Check(a.formDate == L"2026-12-20", L"«عمل جديد» بيفضل على نفس اليوم", a.formDate);
 
-    // opening the tab by hand still starts on today
-    a.formId = L"stale-id";
+    // a blank form: the tab starts a new work on today
     ComputeFrame();
     ClickCentre(TabRect(SC_NEW));
     Check(a.formDate == TodayIso() && a.formId.empty(),
           L"الدخول من تاب «تسجيل عمل» بيفتح بتاريخ النهاردة", a.formDate);
+
+    // an unsaved draft keeps its day and its text
+    a.homeDate = L"2026-12-20";
+    Navigate(SC_HOME);
+    RunCommand(ID_HOME_NEW);
+    a.formDesc = L"مسودة غير محفوظة";
+    ComputeFrame();
+    ClickCentre(TabRect(SC_NEW));
+    Check(a.formDate == L"2026-12-20" && a.formDesc == L"مسودة غير محفوظة",
+          L"المسودة غير المحفوظة بتحتفظ بتاريخها ونصها", a.formDate);
+    a.formDesc.clear();
     a.homeDate = TodayIso();
 }
 
