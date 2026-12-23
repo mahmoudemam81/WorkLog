@@ -325,7 +325,9 @@ void TestLogRow() {
         return;
     }
     Rect cell = a.table.CellRect(0, 1);
+    SetTestMode(true);          // the work card is modal: in test mode it returns at once
     ClickCentre(cell);
+    SetTestMode(false);
     Check(a.logSel == 0, L"اختيار صف في السجل بيفتح تفاصيل العمل", Fmt(L"sel=%d", a.logSel));
 }
 
