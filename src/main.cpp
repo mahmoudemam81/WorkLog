@@ -179,7 +179,7 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE hPrev, LPWSTR lpCmdLine, int nCmd
     int rc = 0;
     if (!uiTestPath.empty()) {
         wstring report;
-        rc = RunUiSelfTests(report);
+        rc = RunUiSelfTests(uiTestPath, report);
         HANDLE h = CreateFileW(uiTestPath.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS,
                                FILE_ATTRIBUTE_NORMAL, nullptr);
         if (h != INVALID_HANDLE_VALUE) {

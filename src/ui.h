@@ -328,6 +328,6 @@ bool AskBox(const wstring& text);
 void SetTestMode(bool on);
 void SetTestDropdownIndex(int idx);
 void SetTestInput(const wstring& v);
-int RunUiSelfTests(wstring& out);
+int RunUiSelfTests(const wstring& reportPath, wstring& out);
 
 }  // namespace ui

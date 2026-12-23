@@ -14,6 +14,20 @@ int g_pass = 0;
 int g_fail = 0;
 int g_num = 0;
 wstring g_out;
+wstring g_reportPath;
+
+// Every line goes to the report file immediately: if a step ever hangs, the file
+// still shows the last step that ran instead of an empty result.
+void Flush() {
+    if (g_reportPath.empty()) return;
+    HANDLE h = CreateFileW(g_reportPath.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS,
+                           FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (h == INVALID_HANDLE_VALUE) return;
+    std::string utf = WToUtf8(g_out);
+    DWORD written = 0;
+    WriteFile(h, utf.data(), (DWORD)utf.size(), &written, nullptr);
+    CloseHandle(h);
+}
 
 void Check(bool ok, const wstring& name, const wstring& detail = wstring()) {
     g_num++;
@@ -21,6 +35,7 @@ void Check(bool ok, const wstring& name, const wstring& detail = wstring()) {
     if (!ok && !detail.empty()) line += L"   [" + detail + L"]";
     g_out += line + L"\r\n";
     if (ok) g_pass++; else g_fail++;
+    Flush();
 }
 
 Button* FindButton(int id) {
@@ -89,6 +104,7 @@ void TestTabs() {
 // ---- 3) every dropdown: the choice shows on the field immediately ----
 void TestDropdowns() {
     App& a = A();
+    SetTestMode(true);   // no popup: ApplyChoice is called straight away
     if (a.equipment.empty()) {
         wstring err, id;
         bool created = false;
@@ -164,9 +180,7 @@ void TestSavePath() {
     SetFieldValue(ID_NEW_HOURS, a.formHours);
     SetFieldValue(ID_NEW_DESC, L"وصف مكتوب في الاختبار على كذا كلمة");
     SetFieldValue(ID_NEW_STOP, L"");
-    SetTestMode(true);
     RunCommand(ID_NEW_SAVE);
-    SetTestMode(false);
 
     vector<WorkOrder> rows;
     if (!a.db.LoadOrders(L"2026-12-05", L"2026-12-05", L"", L"", L"", L"", L"", false, rows, err)) {
@@ -215,9 +229,7 @@ void TestSettings() {
         Check(a.setExecTable.sel == 0, L"اختيار صف منفذ بالماوس", Fmt(L"sel=%d", a.setExecTable.sel));
         wstring oldName = a.executors[0].name;
         SetTestInput(L"منفذ بعد التعديل");
-        SetTestMode(true);
         RunCommand(ID_SET_EXEC_EDIT);
-        SetTestMode(false);
         LoadSettings();
         bool renamed = false;
         for (size_t i = 0; i < a.executors.size(); i++) {
@@ -245,9 +257,7 @@ void TestSettings() {
         ClickCentre(cell);
         Check(a.setShiftTable.sel == 0, L"اختيار صف وردية بالماوس", Fmt(L"sel=%d", a.setShiftTable.sel));
         SetTestInput(L"وردية بعد التعديل");
-        SetTestMode(true);
         RunCommand(ID_SET_SHIFT_EDIT);
-        SetTestMode(false);
         LoadSettings();
         bool shiftRenamed = false;
         for (size_t i = 0; i < a.shifts.size(); i++) {
@@ -264,11 +274,9 @@ void TestSettings() {
     // delete with nothing selected says so instead of deleting the first row
     int before = (int)a.equipment.size();
     a.setEqTable.sel = -1;
-    SetTestMode(true);
     a.testLastMessage.clear();
     RunCommand(ID_SET_EQ_DEL);
     wstring msg = a.testLastMessage;
-    SetTestMode(false);
     LoadSettings();
     Check((int)a.equipment.size() == before && msg.find(L"اختر صف") != wstring::npos,
           L"«حذف» من غير اختيار بيطلب اختيار صف", msg);
@@ -276,9 +284,7 @@ void TestSettings() {
     // adding through the buttons really adds
     int shiftsBefore = (int)a.shifts.size();
     SetTestInput(L"وردية من الاختبار");
-    SetTestMode(true);
     RunCommand(ID_SET_SHIFT_ADD);
-    SetTestMode(false);
     LoadSettings();
     Check((int)a.shifts.size() == shiftsBefore + 1, L"زر إضافة وردية بيضيف فعلاً",
           Fmt(L"before=%d after=%d", shiftsBefore, (int)a.shifts.size()));
@@ -288,7 +294,6 @@ void TestSettings() {
 // ---- 6) every button on every screen runs without breaking the screen ----
 void TestAllButtons() {
     App& a = A();
-    SetTestMode(true);
     int total = 0;
     bool ok = true;
     wstring bad;
@@ -307,7 +312,6 @@ void TestAllButtons() {
             if (a.screen != scr) Navigate(scr);
         }
     }
-    SetTestMode(false);
     Check(ok && total > 25, L"كل أزرار الشاشات اشتغلت من غير ما الشاشة تتكسر",
           Fmt(L"count=%d bad=%ls", total, bad.c_str()));
 }
@@ -325,17 +329,20 @@ void TestLogRow() {
         return;
     }
     Rect cell = a.table.CellRect(0, 1);
-    SetTestMode(true);          // the work card is modal: in test mode it returns at once
-    ClickCentre(cell);
-    SetTestMode(false);
+    ClickCentre(cell);          // the work card is modal: test mode returns from it at once
     Check(a.logSel == 0, L"اختيار صف في السجل بيفتح تفاصيل العمل", Fmt(L"sel=%d", a.logSel));
 }
 
 }  // namespace
 
-int RunUiSelfTests(wstring& out) {
+int RunUiSelfTests(const wstring& reportPath, wstring& out) {
     App& a = A();
     g_pass = 0; g_fail = 0; g_num = 0; g_out.clear();
+    g_reportPath = reportPath;
+    // no popup, no message box, no file dialog: every dialog answers immediately
+    SetTestMode(true);
+    g_out = L"UI self tests\r\n===========================================================\r\n";
+    Flush();
     a.setEqTable.sel = -1;
     a.setExecTable.sel = -1;
     a.setShiftTable.sel = -1;
