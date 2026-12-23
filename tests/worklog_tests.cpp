@@ -382,6 +382,81 @@ static void T14_BusyDatabase() {
           e2.empty() ? m2 : e2);
 }
 
+// 15) renaming a shift moves the saved orders with it, and a duplicate name is refused
+static void T15_RenameShift() {
+    Fixture f;
+    if (!f.open()) return;
+    wstring err;
+    f.db.InsertShift(L"صباحية A", err);
+    f.db.InsertShift(L"ليلية", err);
+    wstring eq = f.Equip(L"محول اختبار الورديات");
+    biz::OrderInput in = f.Make(eq, L"2026-12-22", kTypePreventive, kStatusDone, 2);
+    in.shift = L"صباحية A";
+    wstring se, sm;
+    if (!biz::SaveOrder(f.db, in, se, sm)) { Check(false, L"15) تجهيز عمل على وردية", se); return; }
+
+    bool renamed = f.db.RenameShift(L"صباحية A", L"صباحية B", err);
+    vector<wstring> shifts;
+    f.db.LoadShifts(shifts, err);
+    bool hasNew = false, hasOld = false;
+    for (size_t i = 0; i < shifts.size(); i++) {
+        if (shifts[i] == L"صباحية B") hasNew = true;
+        if (shifts[i] == L"صباحية A") hasOld = true;
+    }
+    vector<WorkOrder> rows;
+    f.db.LoadOrders(L"2026-12-22", L"2026-12-22", L"", L"", L"", L"", L"", false, rows, err);
+    bool orderMoved = rows.size() == 1 && rows[0].shift == L"صباحية B";
+    Check(renamed && hasNew && !hasOld && orderMoved,
+          L"15) تعديل اسم الوردية بيحدّث قائمة الورديات والأعمال القديمة مع بعض",
+          err.empty() ? (rows.empty() ? wstring(L"no order") : rows[0].shift) : err);
+
+    bool dupRefused = !f.db.RenameShift(L"صباحية B", L"ليلية", err);
+    Check(dupRefused, L"15b) رفض تعديل وردية لاسم موجود بالفعل", err);
+}
+
+// 16) renaming an executor keeps the order links, and a duplicate name is refused
+static void T16_RenameExecutor() {
+    Fixture f;
+    if (!f.open()) return;
+    wstring err;
+    Executor e;
+    e.name = L"أحمد سامي";
+    f.db.InsertExecutor(e, err);
+    Executor e2;
+    e2.name = L"كريم فؤاد";
+    f.db.InsertExecutor(e2, err);
+    wstring eq = f.Equip(L"محول اختبار المنفذين");
+    biz::OrderInput in = f.Make(eq, L"2026-12-22", kTypePreventive, kStatusDone, 1);
+    in.executorIds.push_back(e.id);
+    wstring se, sm;
+    if (!biz::SaveOrder(f.db, in, se, sm)) { Check(false, L"16) تجهيز عمل على منفذ", se); return; }
+
+    bool renamed = f.db.RenameExecutor(e.id, L"أحمد سامي عبد الله", err);
+    vector<Executor> list;
+    f.db.LoadExecutors(list, err);
+    bool found = false;
+    for (size_t i = 0; i < list.size(); i++) {
+        if (list[i].id == e.id && list[i].name == L"أحمد سامي عبد الله") found = true;
+    }
+    vector<wstring> ids, names;
+    bool orderKeepsName = false;
+    if (!renamed || !found) {
+        Check(false, L"16) تعديل اسم المنفذ", err);
+        return;
+    }
+    vector<WorkOrder> rows;
+    f.db.LoadOrders(L"2026-12-22", L"2026-12-22", L"", L"", L"", L"", L"", false, rows, err);
+    if (!rows.empty()) {
+        f.db.OrderExecutors(rows[0].id, ids, names, err);
+        orderKeepsName = names.size() == 1 && names[0] == L"أحمد سامي عبد الله";
+    }
+    Check(found && orderKeepsName, L"16) اسم المنفذ اتغيّر على الأعمال المسجلة",
+          names.empty() ? wstring(L"no name") : names[0]);
+
+    bool dupRefused = !f.db.RenameExecutor(e2.id, L"أحمد سامي عبد الله", err);
+    Check(dupRefused, L"16b) رفض تعديل منفذ لاسم موجود بالفعل", err);
+}
+
 int main() {
     SetConsoleOutputCP(CP_UTF8);
     printf("Daily work log - rules tests\n");
@@ -400,6 +475,8 @@ int main() {
     T12_DayStats();
     T13_ReopenKeepsData();
     T14_BusyDatabase();
+    T15_RenameShift();
+    T16_RenameExecutor();
     printf("===========================================================\n");
     printf("passed: %d   failed: %d   total: %d\n", g_pass, g_fail, g_num);
     printf("%s\n", g_fail == 0 ? "ALL TESTS PASSED" : "TESTS FAILED");

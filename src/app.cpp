@@ -82,6 +82,55 @@ bool IsIsoDate(const wstring& s) {
     return s.size() == 10 && ParseIso(s, y, m, d);
 }
 
+int DaysInMonthIso(int year, int month) {
+    static const int days[12] = { 31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31 };
+    if (month < 1 || month > 12) return 0;
+    bool leap = (year % 4 == 0 && year % 100 != 0) || (year % 400 == 0);
+    if (month == 2 && leap) return 29;
+    return days[month - 1];
+}
+
+// One date reader for every date field: it takes the ISO form and the forms
+// people actually type, including Arabic-Indic digits, and it checks the real
+// calendar (no 31 February).
+bool ParseFlexibleDate(const wstring& text, wstring& iso) {
+    wstring flat;
+    for (size_t i = 0; i < text.size(); i++) {
+        wchar_t c = text[i];
+        if (c >= 0x0660 && c <= 0x0669) c = (wchar_t)(L'0' + (c - 0x0660));
+        else if (c >= 0x06F0 && c <= 0x06F9) c = (wchar_t)(L'0' + (c - 0x06F0));
+        if (c >= L'0' && c <= L'9') flat += c;
+        else if (c == L'-' || c == L'/' || c == L'.' || c == L' ') flat += L'-';
+        else return false;
+    }
+    wstring clean;
+    for (size_t i = 0; i < flat.size(); i++) {
+        if (flat[i] == L'-' && !clean.empty() && clean[clean.size() - 1] == L'-') continue;
+        clean += flat[i];
+    }
+    while (!clean.empty() && clean[0] == L'-') clean.erase(clean.begin());
+    while (!clean.empty() && clean[clean.size() - 1] == L'-') clean.erase(clean.size() - 1);
+    vector<wstring> parts;
+    wstring cur;
+    for (size_t i = 0; i < clean.size(); i++) {
+        if (clean[i] == L'-') { parts.push_back(cur); cur.clear(); }
+        else cur += clean[i];
+    }
+    parts.push_back(cur);
+    if (parts.size() != 3) return false;
+    for (size_t i = 0; i < parts.size(); i++) if (parts[i].empty()) return false;
+    int a = _wtoi(parts[0].c_str()), b = _wtoi(parts[1].c_str()), c = _wtoi(parts[2].c_str());
+    int y = 0, m = 0, d = 0;
+    if (parts[0].size() == 4) { y = a; m = b; d = c; }
+    else { d = a; m = b; y = c; }
+    if (y < 100) y += 2000;
+    if (y < 1900 || y > 2100) return false;
+    if (m < 1 || m > 12) return false;
+    if (d < 1 || d > DaysInMonthIso(y, m)) return false;
+    iso = Fmt(L"%04d-%02d-%02d", y, m, d);
+    return true;
+}
+
 int DayOfWeekIso(const wstring& iso) {
     int y, m, d;
     if (!ParseIso(iso, y, m, d)) return 0;

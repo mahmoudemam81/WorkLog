@@ -69,7 +69,21 @@ LRESULT CALLBACK DropProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             DestroyWindow(hwnd);
             if (cb) cb(idx);
         } else {
+            // the click was outside the list: close it and let the window
+            // underneath act on the same click (before, it was swallowed and the
+            // user had to click twice on tabs and buttons)
+            POINT pt;
+            pt.x = GET_X_LPARAM(lp);
+            pt.y = GET_Y_LPARAM(lp);
+            ClientToScreen(hwnd, &pt);
             DestroyWindow(hwnd);
+            HWND main = A().hwnd;
+            if (main) {
+                POINT c2 = pt;
+                ScreenToClient(main, &c2);
+                PostMessageW(main, WM_LBUTTONDOWN, MK_LBUTTON, MAKELPARAM(c2.x, c2.y));
+                PostMessageW(main, WM_LBUTTONUP, 0, MAKELPARAM(c2.x, c2.y));
+            }
         }
         return 0;
     }
@@ -89,6 +103,7 @@ void ShowDropdown(const Rect& anchor, const vector<wstring>& items, int current,
                   std::function<void(int)> cb) {
     if (items.empty()) return;
     App& a = A();
+    if (a.testMode) { if (cb) cb(a.testDropdownIndex); return; }
     if (!g_dropClassReady) {
         WNDCLASSEXW wc;
         ZeroMemory(&wc, sizeof(wc));
@@ -286,6 +301,7 @@ LRESULT CALLBACK FormProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
 
 bool ShowFormDialog(HWND parent, const wstring& title, vector<FormField>& fields, wstring& errMsg) {
     (void)errMsg;
+    if (A().testMode) return false;
     App& a = A();
     if (!g_formClassReady) {
         WNDCLASSEXW wc;
@@ -341,6 +357,11 @@ bool ShowFormDialog(HWND parent, const wstring& title, vector<FormField>& fields
 }
 
 bool ShowInputBox(HWND parent, const wstring& title, wstring& value) {
+    if (A().testMode) {
+        if (A().testInputValue.empty()) return false;
+        value = A().testInputValue;
+        return true;
+    }
     vector<FormField> f;
     FormField f1;
     f1.id = 1;
@@ -352,6 +373,441 @@ bool ShowInputBox(HWND parent, const wstring& title, wstring& value) {
     if (!ShowFormDialog(parent, title, f, err)) return false;
     value = f[0].value;
     return true;
+}
+
+// ---------------- date picker ----------------
+// A month calendar instead of typing an ISO date: the station user picks a day
+// with the mouse, and a typed date in any common form is accepted as well.
+namespace {
+
+struct DatePickState {
+    int year, month;      // the month on screen
+    wstring sel;          // the chosen day (ISO)
+    int hoverDay;
+    int hoverBtn;         // 1 prev, 2 next, 3 today, 4 cancel, 5 ok
+    bool done, ok;
+    HWND hwnd;
+    Rect titleR, prevR, nextR, weekR, grid, todayR, cancelR, okR;
+    wstring typed;
+    DatePickState() : year(2026), month(1), hoverDay(0), hoverBtn(0), done(false), ok(false),
+                      hwnd(nullptr) {}
+};
+
+DatePickState g_dp;
+bool g_dpClassReady = false;
+bool g_dpTyping = false;
+
+void DpLayout(HWND hwnd) {
+    RECT rc;
+    GetClientRect(hwnd, &rc);
+    int pad = S(16);
+    int w = rc.right - pad * 2;
+    int bh = S(34);
+    g_dp.titleR = Rect(pad + S(44), S(10), w - S(88), bh);
+    g_dp.prevR = Rect(rc.right - pad - S(38), S(10), S(38), bh);      // previous month (right)
+    g_dp.nextR = Rect(pad, S(10), S(38), bh);                          // next month (left)
+    g_dp.weekR = Rect(pad, S(50), w, S(24));
+    int gridTop = S(78);
+    int footH = S(44);
+    g_dp.grid = Rect(pad, gridTop, w, rc.bottom - gridTop - footH - S(10));
+    g_dp.okR = Rect(rc.right - pad - S(120), rc.bottom - S(42), S(120), bh);
+    g_dp.cancelR = Rect(rc.right - pad - S(120) - S(10) - S(100), rc.bottom - S(42), S(100), bh);
+    g_dp.todayR = Rect(pad, rc.bottom - S(42), S(110), bh);
+}
+
+void DpMonthTitle(wstring& out) {
+    out = ArabicMonthName(g_dp.month) + L" " + FormatInt(g_dp.year);
+}
+
+void DpCellRect(int index, Rect& out) {
+    int cols = 7;
+    int cellW = g_dp.grid.w / cols;
+    int cellH = g_dp.grid.h / 6;
+    int col = index % cols;
+    int row = index / cols;
+    out = Rect(g_dp.grid.right() - (col + 1) * cellW, g_dp.grid.y + row * cellH, cellW, cellH);
+}
+
+int DpFirstOffset() {
+    wstring first = Fmt(L"%04d-%02d-01", g_dp.year, g_dp.month);
+    int dw = DayOfWeekIso(first);          // 0 = Sunday
+    return (dw + 1) % 7;                   // Saturday first, then Sunday ...
+}
+
+void DpPaint(HWND hwnd) {
+    PAINTSTRUCT ps;
+    HDC hdc = BeginPaint(hwnd, &ps);
+    RECT rc;
+    GetClientRect(hwnd, &rc);
+    HDC mem = CreateCompatibleDC(hdc);
+    HBITMAP bmp = CreateCompatibleBitmap(hdc, rc.right, rc.bottom);
+    HGDIOBJ old = SelectObject(mem, bmp);
+    {
+        Graphics g(mem);
+        g.SetSmoothingMode(SmoothingModeAntiAlias);
+        g.SetTextRenderingHint(TextRenderingHintClearTypeGridFit);
+        FillRect(g, Rect(0, 0, rc.right, rc.bottom), kBg);
+        App& a = A();
+        wstring title;
+        DpMonthTitle(title);
+        FillRect(g, Rect(0, 0, rc.right, S(46)), kHeaderBg);
+        DrawStr(g, title, g_dp.titleR, a.fBold, kHeaderText, AL_CENTER);
+        Button prev; prev.id = 1; prev.r = g_dp.prevR; prev.label = L"›"; prev.kind = 3;
+        prev.enabled = true;
+        Button next; next.id = 2; next.r = g_dp.nextR; next.label = L"‹"; next.kind = 3;
+        next.enabled = true;
+        DrawButton(g, prev, g_dp.hoverBtn == 1);
+        DrawButton(g, next, g_dp.hoverBtn == 2);
+
+        static const wchar_t* wd[7] = { L"السبت", L"الأحد", L"الاثنين", L"الثلاثاء",
+                                        L"الأربعاء", L"الخميس", L"الجمعة" };
+        int cellW = g_dp.grid.w / 7;
+        for (int c = 0; c < 7; c++) {
+            Rect cell(g_dp.grid.right() - (c + 1) * cellW, g_dp.weekR.y, cellW, g_dp.weekR.h);
+            DrawStr(g, wd[c], cell, a.fSmall, kMuted, AL_CENTER);
+        }
+
+        int offset = DpFirstOffset();
+        int days = DaysInMonthIso(g_dp.year, g_dp.month);
+        wstring today = TodayIso();
+        for (int d = 1; d <= days; d++) {
+            Rect cell;
+            DpCellRect(offset + d - 1, cell);
+            Rect inner(cell.x + S(3), cell.y + S(3), cell.w - S(6), cell.h - S(6));
+            wstring iso = Fmt(L"%04d-%02d-%02d", g_dp.year, g_dp.month, d);
+            if (iso == g_dp.sel) FillRound(g, inner, S(8), kPrimary);
+            else if (d == g_dp.hoverDay) FillRound(g, inner, S(8), kHover);
+            else if (iso == today) StrokeRound(g, inner, S(8), kPrimary, 1.5f);
+            Color text = (iso == g_dp.sel) ? C(255, 255, 255) : kText;
+            DrawStr(g, FormatInt(d), inner, a.fBody, text, AL_CENTER);
+        }
+
+        Button todayBtn; todayBtn.id = 3; todayBtn.r = g_dp.todayR; todayBtn.label = L"اليوم";
+        todayBtn.kind = 1; todayBtn.enabled = true;
+        Button cancel; cancel.id = 4; cancel.r = g_dp.cancelR; cancel.label = L"إلغاء";
+        cancel.kind = 1; cancel.enabled = true;
+        Button ok; ok.id = 5; ok.r = g_dp.okR; ok.label = L"اختيار"; ok.kind = 0; ok.enabled = true;
+        DrawButton(g, todayBtn, g_dp.hoverBtn == 3);
+        DrawButton(g, cancel, g_dp.hoverBtn == 4);
+        DrawButton(g, ok, g_dp.hoverBtn == 5);
+        if (g_dpTyping) {
+            DrawStr(g, L"اكتب التاريخ: 2026-12-22 أو 22/12/2026 ثم Enter",
+                    Rect(S(16), rc.bottom - S(78), rc.right - S(32), S(24)), a.fSmall, kMuted, AL_RIGHT);
+        }
+    }
+    BitBlt(hdc, 0, 0, rc.right, rc.bottom, mem, 0, 0, SRCCOPY);
+    SelectObject(mem, old);
+    DeleteObject(bmp);
+    DeleteDC(mem);
+    EndPaint(hwnd, &ps);
+}
+
+void DpPick(const wstring& iso) {
+    g_dp.sel = iso;
+    g_dp.year = _wtoi(iso.substr(0, 4).c_str());
+    g_dp.month = _wtoi(iso.substr(5, 2).c_str());
+}
+
+LRESULT CALLBACK DatePickProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
+    switch (msg) {
+    case WM_PAINT: DpPaint(hwnd); return 0;
+    case WM_MOUSEMOVE: {
+        int x = GET_X_LPARAM(lp), y = GET_Y_LPARAM(lp);
+        int hb = 0;
+        if (g_dp.prevR.Has(x, y)) hb = 1;
+        else if (g_dp.nextR.Has(x, y)) hb = 2;
+        else if (g_dp.todayR.Has(x, y)) hb = 3;
+        else if (g_dp.cancelR.Has(x, y)) hb = 4;
+        else if (g_dp.okR.Has(x, y)) hb = 5;
+        int hd = 0;
+        if (g_dp.grid.Has(x, y)) {
+            int cellW = g_dp.grid.w / 7, cellH = g_dp.grid.h / 6;
+            int col = (g_dp.grid.right() - x) / (cellW > 0 ? cellW : 1);
+            int row = (y - g_dp.grid.y) / (cellH > 0 ? cellH : 1);
+            int idx = row * 7 + col;
+            int day = idx - DpFirstOffset() + 1;
+            if (day >= 1 && day <= DaysInMonthIso(g_dp.year, g_dp.month)) hd = day;
+        }
+        if (hb != g_dp.hoverBtn || hd != g_dp.hoverDay) {
+            g_dp.hoverBtn = hb; g_dp.hoverDay = hd;
+            InvalidateRect(hwnd, nullptr, FALSE);
+        }
+        return 0;
+    }
+    case WM_LBUTTONDOWN: {
+        int x = GET_X_LPARAM(lp), y = GET_Y_LPARAM(lp);
+        if (g_dp.prevR.Has(x, y)) {
+            wstring ym = AddMonthsYm(Fmt(L"%04d-%02d", g_dp.year, g_dp.month), -1);
+            g_dp.year = _wtoi(ym.substr(0, 4).c_str());
+            g_dp.month = _wtoi(ym.substr(5, 2).c_str());
+            InvalidateRect(hwnd, nullptr, FALSE);
+            return 0;
+        }
+        if (g_dp.nextR.Has(x, y)) {
+            wstring ym = AddMonthsYm(Fmt(L"%04d-%02d", g_dp.year, g_dp.month), 1);
+            g_dp.year = _wtoi(ym.substr(0, 4).c_str());
+            g_dp.month = _wtoi(ym.substr(5, 2).c_str());
+            InvalidateRect(hwnd, nullptr, FALSE);
+            return 0;
+        }
+        if (g_dp.todayR.Has(x, y)) {
+            DpPick(TodayIso());
+            g_dp.done = true; g_dp.ok = true;
+            DestroyWindow(hwnd);
+            return 0;
+        }
+        if (g_dp.cancelR.Has(x, y)) { DestroyWindow(hwnd); return 0; }
+        if (g_dp.okR.Has(x, y)) {
+            if (!g_dp.sel.empty()) { g_dp.done = true; g_dp.ok = true; }
+            DestroyWindow(hwnd);
+            return 0;
+        }
+        if (g_dp.grid.Has(x, y)) {
+            int cellW = g_dp.grid.w / 7, cellH = g_dp.grid.h / 6;
+            int col = (g_dp.grid.right() - x) / (cellW > 0 ? cellW : 1);
+            int row = (y - g_dp.grid.y) / (cellH > 0 ? cellH : 1);
+            int day = row * 7 + col - DpFirstOffset() + 1;
+            if (day >= 1 && day <= DaysInMonthIso(g_dp.year, g_dp.month)) {
+                DpPick(Fmt(L"%04d-%02d-%02d", g_dp.year, g_dp.month, day));
+                g_dp.done = true; g_dp.ok = true;
+                DestroyWindow(hwnd);
+            }
+        }
+        return 0;
+    }
+    case WM_KEYDOWN:
+        if (wp == VK_ESCAPE) DestroyWindow(hwnd);
+        return 0;
+    case WM_CHAR: {
+        wchar_t ch = (wchar_t)wp;
+        if (ch == 13) {
+            wstring iso;
+            if (ParseFlexibleDate(g_dp.typed, iso)) {
+                DpPick(iso);
+                g_dp.done = true; g_dp.ok = true;
+                DestroyWindow(hwnd);
+            }
+            return 0;
+        }
+        if (ch == 8) { if (!g_dp.typed.empty()) g_dp.typed.erase(g_dp.typed.size() - 1); }
+        else if ((ch >= L'0' && ch <= L'9') || ch == L'-' || ch == L'/') g_dp.typed += ch;
+        g_dpTyping = !g_dp.typed.empty();
+        InvalidateRect(hwnd, nullptr, FALSE);
+        return 0;
+    }
+    }
+    return DefWindowProcW(hwnd, msg, wp, lp);
+}
+
+}  // namespace
+
+bool ShowDatePicker(HWND parent, const wstring& currentIso, wstring& outIso) {
+    App& a = A();
+    if (a.testMode) { outIso = currentIso; return false; }
+    if (!g_dpClassReady) {
+        WNDCLASSEXW wc;
+        ZeroMemory(&wc, sizeof(wc));
+        wc.cbSize = sizeof(wc);
+        wc.lpfnWndProc = DatePickProc;
+        wc.hInstance = a.inst;
+        wc.hCursor = LoadCursorW(nullptr, IDC_ARROW);
+        wc.lpszClassName = L"WorkLogDatePick";
+        RegisterClassExW(&wc);
+        g_dpClassReady = true;
+    }
+    wstring base = IsIsoDate(currentIso) ? currentIso : TodayIso();
+    g_dp.year = _wtoi(base.substr(0, 4).c_str());
+    g_dp.month = _wtoi(base.substr(5, 2).c_str());
+    g_dp.sel = base;
+    g_dp.typed.clear();
+    g_dpTyping = false;
+    g_dp.hoverDay = 0;
+    g_dp.hoverBtn = 0;
+    g_dp.done = false;
+    g_dp.ok = false;
+
+    int w = S(380), h = S(440);
+    int sw = GetSystemMetrics(SM_CXSCREEN), sh = GetSystemMetrics(SM_CYSCREEN);
+    int x = (sw - w) / 2, y = (sh - h) / 2;
+    g_dp.hwnd = CreateWindowExW(WS_EX_DLGMODALFRAME | WS_EX_TOPMOST, L"WorkLogDatePick", L"اختيار التاريخ",
+                                WS_POPUP | WS_CAPTION | WS_SYSMENU, x, y, w, h, parent, nullptr,
+                                a.inst, nullptr);
+    if (!g_dp.hwnd) return false;
+    DpLayout(g_dp.hwnd);
+    ShowWindow(g_dp.hwnd, SW_SHOW);
+    SetForegroundWindow(g_dp.hwnd);
+    SetFocus(g_dp.hwnd);
+    MSG msg;
+    while (IsWindow(g_dp.hwnd) && GetMessageW(&msg, nullptr, 0, 0)) {
+        TranslateMessage(&msg);
+        DispatchMessageW(&msg);
+    }
+    if (g_dp.done && g_dp.ok && !g_dp.sel.empty()) { outIso = g_dp.sel; return true; }
+    return false;
+}
+
+// ---------------- order details ----------------
+namespace {
+
+struct DetailsState {
+    WorkOrder order;
+    wstring executors;
+    bool edit;
+    HWND hwnd;
+    Rect editR, closeR;
+    int hoverBtn;
+    DetailsState() : edit(false), hwnd(nullptr), hoverBtn(0) {}
+};
+DetailsState g_det;
+bool g_detClassReady = false;
+
+void DetLayout(HWND hwnd) {
+    RECT rc;
+    GetClientRect(hwnd, &rc);
+    int pad = S(20);
+    g_det.editR = Rect(rc.right - pad - S(150), rc.bottom - S(50), S(150), S(36));
+    g_det.closeR = Rect(rc.right - pad - S(150) - S(10) - S(110), rc.bottom - S(50), S(110), S(36));
+}
+
+void DetPaint(HWND hwnd) {
+    PAINTSTRUCT ps;
+    HDC hdc = BeginPaint(hwnd, &ps);
+    RECT rc;
+    GetClientRect(hwnd, &rc);
+    HDC mem = CreateCompatibleDC(hdc);
+    HBITMAP bmp = CreateCompatibleBitmap(hdc, rc.right, rc.bottom);
+    HGDIOBJ old = SelectObject(mem, bmp);
+    {
+        Graphics g(mem);
+        g.SetSmoothingMode(SmoothingModeAntiAlias);
+        g.SetTextRenderingHint(TextRenderingHintClearTypeGridFit);
+        FillRect(g, Rect(0, 0, rc.right, rc.bottom), kBg);
+        App& a = A();
+        const WorkOrder& o = g_det.order;
+        FillRect(g, Rect(0, 0, rc.right, S(50)), kHeaderBg);
+        DrawStr(g, L"تفاصيل العمل " + o.number,
+                Rect(S(20), S(8), rc.right - S(40), S(34)), a.fTitle, kHeaderText, AL_RIGHT);
+        int pad = S(20);
+        int y = S(62);
+        struct Row { wstring label; wstring value; };
+        vector<Row> rows;
+        Row r1; r1.label = L"التاريخ"; r1.value = DateWithDay(o.date); rows.push_back(r1);
+        Row r2; r2.label = L"المعدة"; r2.value = o.equipmentName; rows.push_back(r2);
+        Row r3; r3.label = L"نوع العمل"; r3.value = o.workType; rows.push_back(r3);
+        Row r4; r4.label = L"الحالة"; r4.value = o.status; rows.push_back(r4);
+        Row r5; r5.label = L"الوردية"; r5.value = o.shift; rows.push_back(r5);
+        Row r6; r6.label = L"المنفذين"; r6.value = g_det.executors; rows.push_back(r6);
+        Row r7; r7.label = L"المدة"; r7.value = FormatNum(o.hours, 2) + L" ساعة"; rows.push_back(r7);
+        int halfW = (rc.right - pad * 2 - S(16)) / 2;
+        for (size_t i = 0; i < rows.size(); i++) {
+            int col = (int)(i % 2);
+            int line = (int)(i / 2);
+            int x = (col == 0) ? (rc.right - pad - halfW) : pad;
+            Rect cell(x, y + S(46) * line, halfW, S(42));
+            DrawStr(g, rows[i].label, Rect(cell.x, cell.y, cell.w, S(16)), a.fSmall, kMuted, AL_RIGHT);
+            DrawStr(g, rows[i].value.empty() ? wstring(L"—") : rows[i].value,
+                    Rect(cell.x, cell.y + S(16), cell.w, S(24)), a.fBold, kText, AL_RIGHT);
+        }
+        int descTop = y + S(46) * 4 + S(6);
+        int descH = rc.bottom - S(64) - descTop;
+        if (descH < S(90)) descH = S(90);
+        Rect card(pad, descTop, rc.right - pad * 2, descH);
+        FillRound(g, card, S(10), kCard);
+        StrokeRound(g, card, S(10), kBorder, 1.0f);
+        DrawStr(g, L"وصف العمل", Rect(card.x + S(14), card.y + S(8), card.w - S(28), S(18)),
+                a.fSmall, kMuted, AL_RIGHT);
+        DrawStrWrap(g, o.description.empty() ? wstring(L"—") : o.description,
+                    Rect(card.x + S(14), card.y + S(28), card.w - S(28), card.h - S(38)),
+                    a.fBody, kText, AL_RIGHT, VA_TOP);
+        if (!o.stopReason.empty()) {
+            DrawStr(g, L"سبب التوقف: " + o.stopReason,
+                    Rect(card.x + S(14), card.bottom() - S(26), card.w - S(28), S(22)),
+                    a.fSmall, C(0xB4, 0x53, 0x09), AL_RIGHT);
+        }
+        Button ed; ed.id = 1; ed.r = g_det.editR; ed.label = L"تعديل العمل"; ed.kind = 0; ed.enabled = true;
+        Button cl; cl.id = 2; cl.r = g_det.closeR; cl.label = L"إغلاق"; cl.kind = 1; cl.enabled = true;
+        DrawButton(g, ed, g_det.hoverBtn == 1);
+        DrawButton(g, cl, g_det.hoverBtn == 2);
+    }
+    BitBlt(hdc, 0, 0, rc.right, rc.bottom, mem, 0, 0, SRCCOPY);
+    SelectObject(mem, old);
+    DeleteObject(bmp);
+    DeleteDC(mem);
+    EndPaint(hwnd, &ps);
+}
+
+LRESULT CALLBACK DetailsProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
+    switch (msg) {
+    case WM_PAINT: DetPaint(hwnd); return 0;
+    case WM_MOUSEMOVE: {
+        int x = GET_X_LPARAM(lp), y = GET_Y_LPARAM(lp);
+        int hb = 0;
+        if (g_det.editR.Has(x, y)) hb = 1;
+        else if (g_det.closeR.Has(x, y)) hb = 2;
+        if (hb != g_det.hoverBtn) { g_det.hoverBtn = hb; InvalidateRect(hwnd, nullptr, FALSE); }
+        return 0;
+    }
+    case WM_LBUTTONDOWN: {
+        int x = GET_X_LPARAM(lp), y = GET_Y_LPARAM(lp);
+        if (g_det.editR.Has(x, y)) { g_det.edit = true; DestroyWindow(hwnd); return 0; }
+        if (g_det.closeR.Has(x, y)) { DestroyWindow(hwnd); return 0; }
+        return 0;
+    }
+    case WM_KEYDOWN:
+        if (wp == VK_ESCAPE) DestroyWindow(hwnd);
+        return 0;
+    }
+    return DefWindowProcW(hwnd, msg, wp, lp);
+}
+
+}  // namespace
+
+void ShowOrderDetails(HWND parent, const WorkOrder& o, bool& editRequested) {
+    App& a = A();
+    editRequested = false;
+    if (a.testMode) return;
+    if (!g_detClassReady) {
+        WNDCLASSEXW wc;
+        ZeroMemory(&wc, sizeof(wc));
+        wc.cbSize = sizeof(wc);
+        wc.lpfnWndProc = DetailsProc;
+        wc.hInstance = a.inst;
+        wc.hCursor = LoadCursorW(nullptr, IDC_ARROW);
+        wc.lpszClassName = L"WorkLogDetails";
+        RegisterClassExW(&wc);
+        g_detClassReady = true;
+    }
+    g_det.order = o;
+    g_det.edit = false;
+    g_det.hoverBtn = 0;
+    g_det.executors.clear();
+    {
+        vector<wstring> ids, names;
+        wstring err;
+        if (a.db.OrderExecutors(o.id, ids, names, err)) {
+            for (size_t i = 0; i < names.size(); i++) {
+                if (i) g_det.executors += L"، ";
+                g_det.executors += names[i];
+            }
+        }
+    }
+    int w = S(640), h = S(560);
+    int sw = GetSystemMetrics(SM_CXSCREEN), sh = GetSystemMetrics(SM_CYSCREEN);
+    if (w > sw - S(40)) w = sw - S(40);
+    if (h > sh - S(60)) h = sh - S(60);
+    g_det.hwnd = CreateWindowExW(WS_EX_DLGMODALFRAME, L"WorkLogDetails", L"تفاصيل العمل",
+                                 WS_POPUP | WS_CAPTION | WS_SYSMENU, (sw - w) / 2, (sh - h) / 2,
+                                 w, h, parent, nullptr, a.inst, nullptr);
+    if (!g_det.hwnd) return;
+    DetLayout(g_det.hwnd);
+    ShowWindow(g_det.hwnd, SW_SHOW);
+    SetForegroundWindow(g_det.hwnd);
+    MSG msg;
+    while (IsWindow(g_det.hwnd) && GetMessageW(&msg, nullptr, 0, 0)) {
+        TranslateMessage(&msg);
+        DispatchMessageW(&msg);
+    }
+    editRequested = g_det.edit;
 }
 
 }  // namespace ui

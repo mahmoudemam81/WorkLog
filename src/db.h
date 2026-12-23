@@ -41,6 +41,7 @@ public:
     // ---- shifts
     bool LoadShifts(vector<wstring>& out, wstring& err);
     bool InsertShift(const wstring& name, wstring& err);
+    bool RenameShift(const wstring& oldName, const wstring& newName, wstring& err);
     bool DeleteShift(const wstring& name, wstring& err);
 
     // ---- work orders

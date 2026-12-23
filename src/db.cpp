@@ -529,6 +529,32 @@ bool Db::InsertShift(const wstring& name, wstring& err) {
     return true;
 }
 
+// Renaming a shift moves the saved orders with it: WorkOrders.Shift holds the
+// name, so both tables change together or not at all.
+bool Db::RenameShift(const wstring& oldName, const wstring& newName, wstring& err) {
+    if (oldName == newName) return true;
+    Stmt chk(db_, "SELECT 1 FROM Shifts WHERE Name=?1 LIMIT 1");
+    if (!chk.ok()) { err = LastError(); return false; }
+    chk.Text(1, newName);
+    if (chk.Row()) { err = L"فيه وردية بنفس الاسم بالفعل."; return false; }
+    if (!Begin(err)) return false;
+    {
+        Stmt s(db_, "UPDATE Shifts SET Name=?1 WHERE Name=?2");
+        if (!s.ok()) { Rollback(); err = LastError(); return false; }
+        s.Text(1, newName);
+        s.Text(2, oldName);
+        if (!s.Done()) { Rollback(); err = LastError(); return false; }
+    }
+    {
+        Stmt s(db_, "UPDATE WorkOrders SET Shift=?1 WHERE Shift=?2");
+        if (!s.ok()) { Rollback(); err = LastError(); return false; }
+        s.Text(1, newName);
+        s.Text(2, oldName);
+        if (!s.Done()) { Rollback(); err = LastError(); return false; }
+    }
+    return Commit(err);
+}
+
 bool Db::DeleteShift(const wstring& name, wstring& err) {
     Stmt s(db_, "DELETE FROM Shifts WHERE Name=?1");
     if (!s.ok()) { err = LastError(); return false; }

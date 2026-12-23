@@ -71,6 +71,9 @@ void LoadSettings() {
     LoadAllLists();
     a.countEquipment = (int)a.equipment.size();
     a.countExecutors = (int)a.executors.size();
+    if (a.setEqTable.sel >= (int)a.equipment.size()) a.setEqTable.sel = -1;
+    if (a.setExecTable.sel >= (int)a.executors.size()) a.setExecTable.sel = -1;
+    if (a.setShiftTable.sel >= (int)a.shifts.size()) a.setShiftTable.sel = -1;
     if (!a.db.CountRows("WorkOrders", a.countOrders, err)) SetStatus(err);
     if (!a.db.LoadAudit(30, a.audit, err)) SetStatus(err);
 }
@@ -130,6 +133,183 @@ void OnFieldChanged(int id) {
     }
 }
 
+// ---------------- dropdowns: one source of truth ----------------
+// Every list on every screen is described once here. The popup shows
+// DropdownItems(id), the field shows DropdownLabel(id), and a choice always goes
+// through ApplyChoice -> RefreshChoice, so the value is visible the moment it is
+// picked (before, two form lists only repainted, and the log filters showed a
+// hard-coded «كل الحالات» no matter what was chosen).
+
+vector<wstring> DropdownItems(int id) {
+    App& a = A();
+    vector<wstring> items;
+    switch (id) {
+    case ID_NEW_SHIFT:
+        items = a.shifts;
+        if (items.empty()) items.push_back(L"صباحية A");
+        break;
+    case ID_NEW_STATUS:
+        items = AllStatuses();
+        break;
+    case ID_NEW_TYPE:
+        items = AllWorkTypes();
+        break;
+    case ID_NEW_EQUIP:
+        for (size_t i = 0; i < a.equipment.size(); i++) items.push_back(a.equipment[i].name);
+        items.push_back(L"➕ معدة أخرى (اكتب اسمها)…");
+        break;
+    case ID_LOG_EQUIP:
+        items.push_back(L"كل المعدات");
+        for (size_t i = 0; i < a.equipment.size(); i++) items.push_back(a.equipment[i].name);
+        break;
+    case ID_LOG_TYPE: {
+        items.push_back(L"كل الأنواع");
+        vector<wstring> t = AllWorkTypes();
+        for (size_t i = 0; i < t.size(); i++) items.push_back(t[i]);
+        break;
+    }
+    case ID_LOG_STATUS: {
+        items.push_back(L"كل الحالات");
+        vector<wstring> st = AllStatuses();
+        for (size_t i = 0; i < st.size(); i++) items.push_back(st[i]);
+        break;
+    }
+    case ID_LOG_EXEC:
+        items.push_back(L"كل المنفذين");
+        for (size_t i = 0; i < a.executors.size(); i++) items.push_back(a.executors[i].name);
+        break;
+    case ID_EQ_PICK:
+        for (size_t i = 0; i < a.equipment.size(); i++) {
+            items.push_back(a.equipment[i].code + L" — " + a.equipment[i].name);
+        }
+        break;
+    }
+    return items;
+}
+
+wstring DropdownLabel(int id) {
+    App& a = A();
+    switch (id) {
+    case ID_NEW_SHIFT: return a.formShift.empty() ? wstring(L"اختر الوردية") : a.formShift;
+    case ID_NEW_TYPE: return a.formType.empty() ? wstring(L"اختر نوع العمل") : a.formType;
+    case ID_NEW_STATUS: return a.formStatus.empty() ? wstring(L"اختر الحالة") : a.formStatus;
+    case ID_NEW_EQUIP: {
+        for (size_t i = 0; i < a.equipment.size(); i++) {
+            if (a.equipment[i].id == a.formEquipmentId) return a.equipment[i].name;
+        }
+        return L"اختر المعدة";
+    }
+    case ID_LOG_EQUIP: {
+        for (size_t i = 0; i < a.equipment.size(); i++) {
+            if (a.equipment[i].id == a.logEquipId) return a.equipment[i].name;
+        }
+        return L"كل المعدات";
+    }
+    case ID_LOG_TYPE: return a.logType.empty() ? wstring(L"كل الأنواع") : a.logType;
+    case ID_LOG_STATUS: return a.logStatus.empty() ? wstring(L"كل الحالات") : a.logStatus;
+    case ID_LOG_EXEC: {
+        for (size_t i = 0; i < a.executors.size(); i++) {
+            if (a.executors[i].id == a.logExecId) return a.executors[i].name;
+        }
+        return L"كل المنفذين";
+    }
+    case ID_EQ_PICK: {
+        for (size_t i = 0; i < a.equipment.size(); i++) {
+            if (a.equipment[i].id == a.eqId) {
+                return a.equipment[i].code + L" — " + a.equipment[i].name;
+            }
+        }
+        return L"اختر المعدة";
+    }
+    }
+    return wstring();
+}
+
+void RefreshChoice() {
+    App& a = A();
+    LayoutScreen(a.screen);
+    if (a.hwnd) InvalidateRect(a.hwnd, nullptr, FALSE);
+}
+
+void ApplyChoice(int id, int idx) {
+    App& a = A();
+    vector<wstring> items = DropdownItems(id);
+    if (idx < 0 || idx >= (int)items.size()) return;
+    switch (id) {
+    case ID_NEW_SHIFT:
+        a.formShift = items[idx];
+        break;
+    case ID_NEW_STATUS:
+        a.formStatus = items[idx];
+        if (a.formStatus != kStatusStopped) a.formStop.clear();
+        break;
+    case ID_NEW_TYPE:
+        a.formType = items[idx];
+        break;
+    case ID_NEW_EQUIP: {
+        if (idx < (int)a.equipment.size()) {
+            a.formEquipmentId = a.equipment[idx].id;
+            break;
+        }
+        wstring name;
+        if (!ShowInputBox(a.hwnd, L"اسم المعدة الجديدة", name)) return;
+        name = Trim(name);
+        if (name.empty()) return;
+        if (!AskBox(L"المعدة «" + name + L"» مش في القائمة. أضيفها وأحفظها؟")) return;
+        wstring err, newId;
+        bool created = false;
+        if (!biz::EnsureEquipment(a.db, name, newId, created, err)) { ErrorBox(err); return; }
+        a.formEquipmentId = newId;
+        LoadAllLists();
+        a.db.AddAudit(L"إضافة معدة", name, err);
+        break;
+    }
+    case ID_LOG_EQUIP:
+        a.logEquipId = (idx == 0) ? wstring() : a.equipment[idx - 1].id;
+        LoadLog();
+        break;
+    case ID_LOG_TYPE:
+        a.logType = (idx == 0) ? wstring() : items[idx];
+        LoadLog();
+        break;
+    case ID_LOG_STATUS:
+        a.logStatus = (idx == 0) ? wstring() : items[idx];
+        LoadLog();
+        break;
+    case ID_LOG_EXEC:
+        a.logExecId = (idx == 0) ? wstring() : a.executors[idx - 1].id;
+        LoadLog();
+        break;
+    case ID_EQ_PICK:
+        a.eqId = a.equipment[idx].id;
+        LoadEquipmentList();
+        break;
+    default:
+        break;
+    }
+    RefreshChoice();
+}
+
+// ---------------- settings selection ----------------
+void SelectSettingsRow(int section, int row) {
+    App& a = A();
+    a.setFocus = section;
+    if (section == 0) {
+        a.setEqTable.sel = row;
+        a.setExecTable.sel = -1;
+        a.setShiftTable.sel = -1;
+    } else if (section == 1) {
+        a.setExecTable.sel = row;
+        a.setEqTable.sel = -1;
+        a.setShiftTable.sel = -1;
+    } else {
+        a.setShiftTable.sel = row;
+        a.setEqTable.sel = -1;
+        a.setExecTable.sel = -1;
+    }
+    if (a.hwnd) InvalidateRect(a.hwnd, nullptr, FALSE);
+}
+
 // ---------------- click handling ----------------
 void OnClick(int x, int y, bool right) {
     App& a = A();
@@ -141,6 +321,25 @@ void OnClick(int x, int y, bool right) {
             RunCommand(a.buttons[i].id);
             return;
         }
+    }
+    // the settings screen has three lists of its own
+    if (a.screen == SC_SETTINGS) {
+        if (a.setEqTable.area.Has(x, y)) {
+            int r = a.setEqTable.RowAt(x, y);
+            if (r >= 0) SelectSettingsRow(0, r);
+            return;
+        }
+        if (a.setExecTable.area.Has(x, y)) {
+            int r = a.setExecTable.RowAt(x, y);
+            if (r >= 0) SelectSettingsRow(1, r);
+            return;
+        }
+        if (a.setShiftTable.area.Has(x, y)) {
+            int r = a.setShiftTable.RowAt(x, y);
+            if (r >= 0) SelectSettingsRow(2, r);
+            return;
+        }
+        return;
     }
     int row = a.table.RowAt(x, y);
     if (row < 0) return;
@@ -155,11 +354,13 @@ void OnClick(int x, int y, bool right) {
         if (row < (int)a.logRows.size()) {
             a.logSel = row;
             InvalidateRect(a.hwnd, nullptr, FALSE);
+            // picking a row opens the full work card: description, stop reason,
+            // executors, hours, machine, shift and date
+            bool edit = false;
+            ShowOrderDetails(a.hwnd, a.logRows[row], edit);
+            if (edit) ActEditSelectedOrder();
         }
         return;
-    }
-    if (a.screen == SC_SETTINGS) {
-        InvalidateRect(a.hwnd, nullptr, FALSE);
     }
 }
 
@@ -176,6 +377,18 @@ void OnMouseMove(int x, int y) {
     for (size_t i = 0; i < a.buttons.size(); i++) {
         if (a.buttons[i].enabled && a.buttons[i].r.Has(x, y)) { hot = a.buttons[i].id; break; }
     }
+    if (a.screen == SC_SETTINGS) {
+        int h0 = a.setEqTable.RowAt(x, y);
+        int h1 = a.setExecTable.RowAt(x, y);
+        int h2 = a.setShiftTable.RowAt(x, y);
+        if (h0 != a.setEqTable.hover || h1 != a.setExecTable.hover || h2 != a.setShiftTable.hover) {
+            a.setEqTable.hover = h0;
+            a.setExecTable.hover = h1;
+            a.setShiftTable.hover = h2;
+            InvalidateRect(a.hwnd, nullptr, FALSE);
+        }
+        return;
+    }
     int hover = a.table.RowAt(x, y);
     if (hot != a.hotButton || hover != a.table.hover) {
         a.hotButton = hot;
@@ -186,10 +399,20 @@ void OnMouseMove(int x, int y) {
 
 void OnWheel(int delta) {
     App& a = A();
-    int before = a.table.scroll;
-    if (delta < 0) a.table.scroll += 3; else a.table.scroll -= 3;
-    a.table.Clamp();
-    if (a.table.scroll != before) InvalidateRect(a.hwnd, nullptr, FALSE);
+    Table* t = &a.table;
+    if (a.screen == SC_SETTINGS) {
+        POINT p;
+        GetCursorPos(&p);
+        ScreenToClient(a.hwnd, &p);
+        if (a.setEqTable.area.Has(p.x, p.y)) t = &a.setEqTable;
+        else if (a.setExecTable.area.Has(p.x, p.y)) t = &a.setExecTable;
+        else if (a.setShiftTable.area.Has(p.x, p.y)) t = &a.setShiftTable;
+        else t = &a.setShiftTable;
+    }
+    int before = t->scroll;
+    if (delta < 0) t->scroll += 3; else t->scroll -= 3;
+    t->Clamp();
+    if (t->scroll != before) InvalidateRect(a.hwnd, nullptr, FALSE);
 }
 
 // ---------------- actions ----------------
@@ -212,7 +435,6 @@ void ActNewOrder() {
     App& a = A();
     ResetForm();
     Navigate(SC_NEW);
-    SetFieldValue(ID_NEW_DATE, a.formDate);
     SetFieldValue(ID_NEW_HOURS, a.formHours);
     InvalidateRect(a.hwnd, nullptr, FALSE);
 }
@@ -246,7 +468,6 @@ void ActEditSelectedOrder() {
     if (pick->deleted) { ErrorBox(L"العمل ده في المحذوفات — استرجعه الأول."); return; }
     LoadOrderIntoForm(*pick);
     Navigate(SC_NEW);
-    SetFieldValue(ID_NEW_DATE, a.formDate);
     SetFieldValue(ID_NEW_HOURS, a.formHours);
     SetFieldValue(ID_NEW_DESC, a.formDesc);
     SetFieldValue(ID_NEW_STOP, a.formStop);
@@ -257,7 +478,6 @@ void ActClearForm() {
     App& a = A();
     ResetForm();
     Navigate(SC_NEW);
-    SetFieldValue(ID_NEW_DATE, a.formDate);
     SetFieldValue(ID_NEW_HOURS, a.formHours);
     SetFieldValue(ID_NEW_DESC, L"");
     SetFieldValue(ID_NEW_STOP, L"");
@@ -268,7 +488,7 @@ void ActSaveOrder() {
     App& a = A();
     biz::OrderInput in;
     in.id = a.formId;
-    in.date = FieldValue(ID_NEW_DATE);
+    in.date = a.formDate;          // the date lives in the form state, not in a text field
     in.shift = a.formShift;
     in.status = a.formStatus;
     in.equipmentId = a.formEquipmentId;
@@ -513,13 +733,20 @@ void ActEquipmentAdd() {
     InvalidateRect(a.hwnd, nullptr, FALSE);
 }
 
+static wstring SelectedEquipmentId() {
+    App& a = A();
+    if (a.setEqTable.sel < 0 || a.setEqTable.sel >= (int)a.equipment.size()) return wstring();
+    return a.equipment[a.setEqTable.sel].id;
+}
+
 void ActEquipmentEdit() {
     App& a = A();
-    if (a.eqId.empty()) { ErrorBox(L"اختر معدة أولًا."); return; }
+    wstring eqId = SelectedEquipmentId();
+    if (eqId.empty()) { ErrorBox(L"اختر صفًا من قائمة المعدات أولًا."); return; }
     Equipment cur;
     bool found = false;
     wstring err;
-    if (!a.db.GetEquipment(a.eqId, cur, found, err) || !found) { ErrorBox(L"المعدة غير موجودة."); return; }
+    if (!a.db.GetEquipment(eqId, cur, found, err) || !found) { ErrorBox(L"المعدة غير موجودة."); return; }
     vector<FormField> f;
     const wchar_t* labels[8] = { L"الكود", L"الاسم", L"النوع", L"القدرة", L"الجهد",
                                  L"موقع التركيب", L"تاريخ التشغيل", L"الحالة" };
@@ -557,15 +784,17 @@ void ActEquipmentEdit() {
 
 void ActEquipmentDelete() {
     App& a = A();
-    if (a.eqId.empty()) { ErrorBox(L"اختر معدة أولًا."); return; }
+    wstring eqId = SelectedEquipmentId();
+    if (eqId.empty()) { ErrorBox(L"اختر صفًا من قائمة المعدات أولًا."); return; }
     Equipment cur;
     bool found = false;
     wstring err;
-    if (!a.db.GetEquipment(a.eqId, cur, found, err) || !found) { ErrorBox(L"المعدة غير موجودة."); return; }
+    if (!a.db.GetEquipment(eqId, cur, found, err) || !found) { ErrorBox(L"المعدة غير موجودة."); return; }
     if (!AskBox(L"حذف المعدة «" + cur.name + L"» من القائمة؟ الأعمال المسجلة عليها بتفضل زي ما هي.")) return;
-    if (!a.db.DeleteEquipment(a.eqId, err)) { ErrorBox(err); return; }
+    if (!a.db.DeleteEquipment(eqId, err)) { ErrorBox(err); return; }
     a.db.AddAudit(L"حذف معدة", cur.name, err);
-    a.eqId.clear();
+    if (a.eqId == eqId) a.eqId.clear();
+    a.setEqTable.sel = -1;
     LoadSettings();
     SetStatus(L"تم حذف المعدة من القائمة.");
     InvalidateRect(a.hwnd, nullptr, FALSE);
@@ -587,23 +816,41 @@ void ActExecutorAdd() {
     InvalidateRect(a.hwnd, nullptr, FALSE);
 }
 
+void ActExecutorEdit() {
+    App& a = A();
+    if (a.setExecTable.sel < 0 || a.setExecTable.sel >= (int)a.executors.size()) {
+        ErrorBox(L"اختر صفًا من قائمة المنفذين أولًا.");
+        return;
+    }
+    Executor cur = a.executors[a.setExecTable.sel];
+    wstring name = cur.name;
+    if (!ShowInputBox(a.hwnd, L"اسم المنفذ", name)) return;
+    name = Trim(name);
+    if (name.empty()) return;
+    wstring err;
+    if (a.db.ExecutorNameTaken(name, cur.id, err)) { ErrorBox(L"الاسم موجود بالفعل."); return; }
+    if (!a.db.RenameExecutor(cur.id, name, err)) { ErrorBox(err); return; }
+    a.db.AddAudit(L"تعديل منفذ", cur.name + L" ← " + name, err);
+    LoadSettings();
+    SetStatus(L"تم تعديل اسم المنفذ.");
+    InvalidateRect(a.hwnd, nullptr, FALSE);
+}
+
 void ActExecutorDelete() {
     App& a = A();
-    if (a.executors.empty()) return;
-    wstring name;
-    if (!ShowInputBox(a.hwnd, L"اسم المنفذ المراد حذفه", name)) return;
-    name = Trim(name);
-    for (size_t i = 0; i < a.executors.size(); i++) {
-        if (a.executors[i].name == name) {
-            wstring err;
-            if (!a.db.DeleteExecutor(a.executors[i].id, err)) { ErrorBox(err); return; }
-            a.db.AddAudit(L"حذف منفذ", name, err);
-            LoadSettings();
-            InvalidateRect(a.hwnd, nullptr, FALSE);
-            return;
-        }
+    if (a.setExecTable.sel < 0 || a.setExecTable.sel >= (int)a.executors.size()) {
+        ErrorBox(L"اختر صفًا من قائمة المنفذين أولًا.");
+        return;
     }
-    ErrorBox(L"الاسم غير موجود في القائمة.");
+    Executor cur = a.executors[a.setExecTable.sel];
+    if (!AskBox(L"حذف المنفذ «" + cur.name + L"» من القائمة؟ اسمه بيفضل على الأعمال القديمة.")) return;
+    wstring err;
+    if (!a.db.DeleteExecutor(cur.id, err)) { ErrorBox(err); return; }
+    a.db.AddAudit(L"حذف منفذ", cur.name, err);
+    a.setExecTable.sel = -1;
+    LoadSettings();
+    SetStatus(L"تم حذف المنفذ من القائمة.");
+    InvalidateRect(a.hwnd, nullptr, FALSE);
 }
 
 void ActShiftAdd() {
@@ -619,15 +866,40 @@ void ActShiftAdd() {
     InvalidateRect(a.hwnd, nullptr, FALSE);
 }
 
+void ActShiftEdit() {
+    App& a = A();
+    if (a.setShiftTable.sel < 0 || a.setShiftTable.sel >= (int)a.shifts.size()) {
+        ErrorBox(L"اختر صفًا من قائمة الورديات أولًا.");
+        return;
+    }
+    wstring oldName = a.shifts[a.setShiftTable.sel];
+    wstring name = oldName;
+    if (!ShowInputBox(a.hwnd, L"اسم الوردية", name)) return;
+    name = Trim(name);
+    if (name.empty() || name == oldName) return;
+    wstring err;
+    if (!a.db.RenameShift(oldName, name, err)) { ErrorBox(err); return; }
+    a.db.AddAudit(L"تعديل وردية", oldName + L" ← " + name, err);
+    if (a.formShift == oldName) a.formShift = name;
+    LoadSettings();
+    SetStatus(L"تم تعديل اسم الوردية، والأعمال المسجلة عليها اتحدّثت.");
+    InvalidateRect(a.hwnd, nullptr, FALSE);
+}
+
 void ActShiftDelete() {
     App& a = A();
-    wstring name;
-    if (!ShowInputBox(a.hwnd, L"اسم الوردية المراد حذفها", name)) return;
-    name = Trim(name);
+    if (a.setShiftTable.sel < 0 || a.setShiftTable.sel >= (int)a.shifts.size()) {
+        ErrorBox(L"اختر صفًا من قائمة الورديات أولًا.");
+        return;
+    }
+    wstring name = a.shifts[a.setShiftTable.sel];
+    if (!AskBox(L"حذف الوردية «" + name + L"» من القائمة؟")) return;
     wstring err;
     if (!a.db.DeleteShift(name, err)) { ErrorBox(err); return; }
     a.db.AddAudit(L"حذف وردية", name, err);
+    a.setShiftTable.sel = -1;
     LoadSettings();
+    SetStatus(L"تم حذف الوردية.");
     InvalidateRect(a.hwnd, nullptr, FALSE);
 }
 
@@ -700,14 +972,11 @@ void RunCommand(int id) {
         LoadHome(); LayoutScreen(SC_HOME); InvalidateRect(a.hwnd, nullptr, FALSE);
         break;
     case ID_HOME_DATE: {
-        wstring v = a.homeDate;
-        if (!ShowInputBox(a.hwnd, L"تاريخ اليوم — اكتبه بصيغة 2026-12-22", v)) break;
-        v = Trim(v);
-        if (!IsIsoDate(v)) { ErrorBox(L"صيغة التاريخ لازم تكون سنة-شهر-يوم، مثال 2026-12-22."); break; }
-        a.homeDate = v;
+        wstring iso;
+        if (!ShowDatePicker(a.hwnd, a.homeDate, iso)) break;
+        a.homeDate = iso;
         LoadHome();
-        LayoutScreen(SC_HOME);
-        InvalidateRect(a.hwnd, nullptr, FALSE);
+        RefreshChoice();
         break;
     }
     case ID_HOME_NEW: ActNewOrder(); break;
@@ -716,138 +985,73 @@ void RunCommand(int id) {
     case ID_HOME_CSV: ActHomeCsv(); break;
 
     case ID_NEW_DATE: {
-        wstring v = a.formDate;
-        if (!ShowInputBox(a.hwnd, L"تاريخ العمل — اكتبه بصيغة 2026-12-22", v)) break;
-        v = Trim(v);
-        if (!IsIsoDate(v)) { ErrorBox(L"صيغة التاريخ لازم تكون سنة-شهر-يوم، مثال 2026-12-22."); break; }
-        a.formDate = v;
-        LayoutScreen(SC_NEW);
-        InvalidateRect(a.hwnd, nullptr, FALSE);
+        wstring iso;
+        if (!ShowDatePicker(a.hwnd, a.formDate, iso)) break;
+        a.formDate = iso;
+        RefreshChoice();
         break;
     }
     case ID_LOG_FROM:
     case ID_LOG_TO: {
-        wstring v = (id == ID_LOG_FROM) ? a.logFrom : a.logTo;
-        if (!ShowInputBox(a.hwnd, L"تاريخ الفلتر — اكتبه بصيغة 2026-12-22", v)) break;
-        v = Trim(v);
-        if (!IsIsoDate(v)) { ErrorBox(L"صيغة التاريخ لازم تكون سنة-شهر-يوم، مثال 2026-12-22."); break; }
-        if (id == ID_LOG_FROM) a.logFrom = v; else a.logTo = v;
+        wstring cur = (id == ID_LOG_FROM) ? a.logFrom : a.logTo;
+        wstring iso;
+        if (!ShowDatePicker(a.hwnd, cur, iso)) break;
+        if (id == ID_LOG_FROM) a.logFrom = iso; else a.logTo = iso;
         LoadLog();
-        LayoutScreen(SC_LOG);
-        InvalidateRect(a.hwnd, nullptr, FALSE);
+        RefreshChoice();
         break;
     }
     case ID_REP_DATE: {
-        wstring v = a.repDate;
-        if (!ShowInputBox(a.hwnd, L"تاريخ التقرير — اكتبه بصيغة 2026-12-22", v)) break;
-        v = Trim(v);
-        if (!IsIsoDate(v)) { ErrorBox(L"صيغة التاريخ لازم تكون سنة-شهر-يوم، مثال 2026-12-22."); break; }
-        a.repDate = v;
+        wstring iso;
+        if (!ShowDatePicker(a.hwnd, a.repDate, iso)) break;
+        a.repDate = iso;
         LoadReport();
-        LayoutScreen(SC_REPORTS);
-        InvalidateRect(a.hwnd, nullptr, FALSE);
+        RefreshChoice();
         break;
     }
-    case ID_NEW_SHIFT: {
-        vector<wstring> items = a.shifts;
-        if (items.empty()) items.push_back(L"صباحية A");
-        ShowDropdown(Rect(0, 0, 0, 0), items, -1, [](int idx) {
-            App& app = A();
-            vector<wstring> its = app.shifts;
-            if (its.empty()) its.push_back(L"صباحية A");
-            if (idx >= 0 && idx < (int)its.size()) app.formShift = its[idx];
-            InvalidateRect(app.hwnd, nullptr, FALSE);
-        });
+    case ID_NEW_SHIFT:
+        ShowDropdown(Rect(0, 0, 0, 0), DropdownItems(ID_NEW_SHIFT), -1,
+                     [](int idx) { ApplyChoice(ID_NEW_SHIFT, idx); });
         break;
-    }
-    case ID_NEW_STATUS: {
-        vector<wstring> items = AllStatuses();
-        ShowDropdown(Rect(0, 0, 0, 0), items, -1, [](int idx) {
-            App& app = A();
-            vector<wstring> its = AllStatuses();
-            if (idx >= 0 && idx < (int)its.size()) {
-                app.formStatus = its[idx];
-                if (app.formStatus != kStatusStopped) app.formStop.clear();
-            }
-            LayoutScreen(SC_NEW);
-            InvalidateRect(app.hwnd, nullptr, FALSE);
-        });
+    case ID_NEW_STATUS:
+        ShowDropdown(Rect(0, 0, 0, 0), DropdownItems(ID_NEW_STATUS), -1,
+                     [](int idx) { ApplyChoice(ID_NEW_STATUS, idx); });
         break;
-    }
-    case ID_NEW_TYPE: {
-        vector<wstring> items = AllWorkTypes();
-        ShowDropdown(Rect(0, 0, 0, 0), items, -1, [](int idx) {
-            App& app = A();
-            vector<wstring> its = AllWorkTypes();
-            if (idx >= 0 && idx < (int)its.size()) app.formType = its[idx];
-            InvalidateRect(app.hwnd, nullptr, FALSE);
-        });
+    case ID_NEW_TYPE:
+        ShowDropdown(Rect(0, 0, 0, 0), DropdownItems(ID_NEW_TYPE), -1,
+                     [](int idx) { ApplyChoice(ID_NEW_TYPE, idx); });
         break;
-    }
     case ID_NEW_EQUIP: {
-        vector<wstring> items;
-        vector<wstring> keys;
-        for (size_t i = 0; i < a.equipment.size(); i++) {
-            items.push_back(a.equipment[i].name);
-            keys.push_back(a.equipment[i].id);
-        }
-        items.push_back(L"➕ معدة أخرى (اكتب اسمها)…");
-        keys.push_back(L"@new");
-        ShowDropdownKeys(Rect(0, 0, 0, 0), items, keys, a.formEquipmentId, [](int idx) {
-            App& app = A();
-            vector<wstring> its, ks;
-            for (size_t i = 0; i < app.equipment.size(); i++) {
-                its.push_back(app.equipment[i].name);
-                ks.push_back(app.equipment[i].id);
-            }
-            its.push_back(L"➕ معدة أخرى (اكتب اسمها)…");
-            ks.push_back(L"@new");
-            if (idx < 0 || idx >= (int)ks.size()) return;
-            if (ks[idx] == L"@new") {
-                wstring name;
-                if (!ShowInputBox(app.hwnd, L"اسم المعدة الجديدة", name)) return;
-                name = Trim(name);
-                if (name.empty()) return;
-                if (!AskBox(L"المعدة «" + name + L"» مش في القائمة. أضيفها وأحفظها؟")) return;
-                wstring err, id;
-                bool created = false;
-                if (!biz::EnsureEquipment(app.db, name, id, created, err)) { ErrorBox(err); return; }
-                app.formEquipmentId = id;
-                LoadAllLists();
-                app.db.AddAudit(L"إضافة معدة", name, err);
-            } else {
-                app.formEquipmentId = ks[idx];
-            }
-            LayoutScreen(SC_NEW);
-            InvalidateRect(app.hwnd, nullptr, FALSE);
-        });
+        vector<wstring> items = DropdownItems(ID_NEW_EQUIP);
+        ShowDropdown(Rect(0, 0, 0, 0), items, -1,
+                     [](int idx) { ApplyChoice(ID_NEW_EQUIP, idx); });
         break;
     }
     case ID_NEW_EXEC: {
         vector<wstring> items;
-        vector<wstring> keys;
         for (size_t i = 0; i < a.executors.size(); i++) {
             bool sel = false;
-            for (size_t k = 0; k < a.formExecutors.size(); k++) if (a.formExecutors[k] == a.executors[i].id) sel = true;
+            for (size_t k = 0; k < a.formExecutors.size(); k++) {
+                if (a.formExecutors[k] == a.executors[i].id) sel = true;
+            }
             items.push_back((sel ? L"✓ " : L"   ") + a.executors[i].name);
-            keys.push_back(a.executors[i].id);
         }
         if (items.empty()) { ErrorBox(L"أضف أسماء المنفذين من شاشة الإعدادات الأول."); break; }
-        bool reopen = false;
-        ShowDropdownKeys(Rect(0, 0, 0, 0), items, keys, L"", [&reopen](int idx) {
+        ShowDropdown(Rect(0, 0, 0, 0), items, -1, [](int idx) {
             App& app = A();
             if (idx < 0 || idx >= (int)app.executors.size()) return;
             wstring id = app.executors[idx].id;
             bool found = false;
             for (size_t k = 0; k < app.formExecutors.size(); k++) {
-                if (app.formExecutors[k] == id) { app.formExecutors.erase(app.formExecutors.begin() + k); found = true; break; }
+                if (app.formExecutors[k] == id) {
+                    app.formExecutors.erase(app.formExecutors.begin() + k);
+                    found = true;
+                    break;
+                }
             }
             if (!found) app.formExecutors.push_back(id);
-            reopen = true;
-            LayoutScreen(SC_NEW);
-            InvalidateRect(app.hwnd, nullptr, FALSE);
+            RefreshChoice();
         });
-        if (reopen) RunCommand(ID_NEW_EXEC);   // pick another name straight away
         break;
     }
     case ID_NEW_PHOTOS: {
@@ -865,94 +1069,34 @@ void RunCommand(int id) {
         p.orderId = a.formId;
         p.fileName = name;
         if (a.formId.empty()) {
-            // the order does not exist yet: keep it in memory until the order is saved
             a.formPhotos.push_back(p);
         } else {
             wstring err;
             if (!a.db.AddPhoto(p, err)) { ErrorBox(err); break; }
             a.formPhotos.push_back(p);
         }
-        LayoutScreen(SC_NEW);
-        InvalidateRect(a.hwnd, nullptr, FALSE);
+        RefreshChoice();
         break;
     }
     case ID_NEW_SAVE: ActSaveOrder(); break;
     case ID_NEW_CLEAR: ActClearForm(); break;
 
-    case ID_LOG_EQUIP: {
-        vector<wstring> items;
-        vector<wstring> keys;
-        items.push_back(L"كل المعدات");
-        keys.push_back(L"");
-        for (size_t i = 0; i < a.equipment.size(); i++) {
-            items.push_back(a.equipment[i].name);
-            keys.push_back(a.equipment[i].id);
-        }
-        ShowDropdownKeys(Rect(0, 0, 0, 0), items, keys, a.logEquipId, [](int idx) {
-            App& app = A();
-            if (idx == 0) app.logEquipId.clear();
-            else if (idx > 0 && idx <= (int)app.equipment.size()) app.logEquipId = app.equipment[idx - 1].id;
-            LoadLog();
-            LayoutScreen(SC_LOG);
-            InvalidateRect(app.hwnd, nullptr, FALSE);
-        });
+    case ID_LOG_EQUIP:
+        ShowDropdown(Rect(0, 0, 0, 0), DropdownItems(ID_LOG_EQUIP), -1,
+                     [](int idx) { ApplyChoice(ID_LOG_EQUIP, idx); });
         break;
-    }
-    case ID_LOG_TYPE: {
-        vector<wstring> items;
-        items.push_back(L"كل الأنواع");
-        vector<wstring> types = AllWorkTypes();
-        for (size_t i = 0; i < types.size(); i++) items.push_back(types[i]);
-        ShowDropdown(Rect(0, 0, 0, 0), items, -1, [](int idx) {
-            App& app = A();
-            vector<wstring> its;
-            its.push_back(L"");
-            vector<wstring> t = AllWorkTypes();
-            for (size_t i = 0; i < t.size(); i++) its.push_back(t[i]);
-            if (idx >= 0 && idx < (int)its.size()) app.logType = its[idx];
-            LoadLog();
-            LayoutScreen(SC_LOG);
-            InvalidateRect(app.hwnd, nullptr, FALSE);
-        });
+    case ID_LOG_TYPE:
+        ShowDropdown(Rect(0, 0, 0, 0), DropdownItems(ID_LOG_TYPE), -1,
+                     [](int idx) { ApplyChoice(ID_LOG_TYPE, idx); });
         break;
-    }
-    case ID_LOG_STATUS: {
-        vector<wstring> items;
-        items.push_back(L"كل الحالات");
-        vector<wstring> st = AllStatuses();
-        for (size_t i = 0; i < st.size(); i++) items.push_back(st[i]);
-        ShowDropdown(Rect(0, 0, 0, 0), items, -1, [](int idx) {
-            App& app = A();
-            vector<wstring> its;
-            its.push_back(L"");
-            vector<wstring> s = AllStatuses();
-            for (size_t i = 0; i < s.size(); i++) its.push_back(s[i]);
-            if (idx >= 0 && idx < (int)its.size()) app.logStatus = its[idx];
-            LoadLog();
-            LayoutScreen(SC_LOG);
-            InvalidateRect(app.hwnd, nullptr, FALSE);
-        });
+    case ID_LOG_STATUS:
+        ShowDropdown(Rect(0, 0, 0, 0), DropdownItems(ID_LOG_STATUS), -1,
+                     [](int idx) { ApplyChoice(ID_LOG_STATUS, idx); });
         break;
-    }
-    case ID_LOG_EXEC: {
-        vector<wstring> items;
-        vector<wstring> keys;
-        items.push_back(L"كل المنفذين");
-        keys.push_back(L"");
-        for (size_t i = 0; i < a.executors.size(); i++) {
-            items.push_back(a.executors[i].name);
-            keys.push_back(a.executors[i].id);
-        }
-        ShowDropdownKeys(Rect(0, 0, 0, 0), items, keys, a.logExecId, [](int idx) {
-            App& app = A();
-            if (idx == 0) app.logExecId.clear();
-            else if (idx > 0 && idx <= (int)app.executors.size()) app.logExecId = app.executors[idx - 1].id;
-            LoadLog();
-            LayoutScreen(SC_LOG);
-            InvalidateRect(app.hwnd, nullptr, FALSE);
-        });
+    case ID_LOG_EXEC:
+        ShowDropdown(Rect(0, 0, 0, 0), DropdownItems(ID_LOG_EXEC), -1,
+                     [](int idx) { ApplyChoice(ID_LOG_EXEC, idx); });
         break;
-    }
     case ID_LOG_TRASH:
         a.logTrash = !a.logTrash;
         LoadLog();
@@ -979,21 +1123,10 @@ void RunCommand(int id) {
         break;
 
     case ID_EQ_PICK: {
-        vector<wstring> items;
-        vector<wstring> keys;
-        for (size_t i = 0; i < a.equipment.size(); i++) {
-            items.push_back(a.equipment[i].code + L" — " + a.equipment[i].name);
-            keys.push_back(a.equipment[i].id);
-        }
+        vector<wstring> items = DropdownItems(ID_EQ_PICK);
         if (items.empty()) { ErrorBox(L"قائمة المعدات فاضية — ضيف معدة من الإعدادات."); break; }
-        ShowDropdownKeys(Rect(0, 0, 0, 0), items, keys, a.eqId, [](int idx) {
-            App& app = A();
-            if (idx < 0 || idx >= (int)app.equipment.size()) return;
-            app.eqId = app.equipment[idx].id;
-            LoadEquipmentList();
-            LayoutScreen(SC_EQUIPMENT);
-            InvalidateRect(app.hwnd, nullptr, FALSE);
-        });
+        ShowDropdown(Rect(0, 0, 0, 0), items, -1,
+                     [](int idx) { ApplyChoice(ID_EQ_PICK, idx); });
         break;
     }
     case ID_EQ_NEXT:
@@ -1012,11 +1145,13 @@ void RunCommand(int id) {
     }
 
     case ID_SET_EXEC_ADD: ActExecutorAdd(); break;
+    case ID_SET_EXEC_EDIT: ActExecutorEdit(); break;
     case ID_SET_EXEC_DEL: ActExecutorDelete(); break;
     case ID_SET_EQ_ADD: ActEquipmentAdd(); break;
     case ID_SET_EQ_EDIT: ActEquipmentEdit(); break;
     case ID_SET_EQ_DEL: ActEquipmentDelete(); break;
     case ID_SET_SHIFT_ADD: ActShiftAdd(); break;
+    case ID_SET_SHIFT_EDIT: ActShiftEdit(); break;
     case ID_SET_SHIFT_DEL: ActShiftDelete(); break;
     case ID_SET_BACKUP: ActBackup(); break;
     case ID_SET_RESTORE: ActRestore(); break;

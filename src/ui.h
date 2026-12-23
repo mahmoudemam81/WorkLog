@@ -45,6 +45,7 @@ enum {
     // الإعدادات
     ID_SET_EXEC_ADD = 1500, ID_SET_EXEC_DEL = 1501, ID_SET_EQ_ADD = 1502, ID_SET_EQ_EDIT = 1503,
     ID_SET_EQ_DEL = 1504, ID_SET_SHIFT_ADD = 1505, ID_SET_SHIFT_DEL = 1506,
+    ID_SET_SHIFT_EDIT = 1507, ID_SET_EXEC_EDIT = 1508,
     ID_SET_BACKUP = 1510, ID_SET_RESTORE = 1511,
     // التقارير
     ID_REP_DATE = 1600, ID_REP_PREV = 1601, ID_REP_NEXT = 1602, ID_REP_TODAY = 1603,
@@ -160,6 +161,17 @@ struct App {
     vector<AuditEntry> audit;
     int countEquipment, countOrders, countExecutors, countDeleted;
 
+    // settings tables live here so a selected row survives every repaint
+    Table setEqTable, setExecTable, setShiftTable;
+    int setFocus;                 // 0 = equipment, 1 = executors, 2 = shifts
+
+    // test mode: no modal UI, deterministic answers (used by --uitest in CI)
+    bool testMode;
+    int testDropdownIndex;
+    wstring testInputValue;
+    bool testDialogOk;
+    wstring testLastMessage;
+
     App();
 };
 
@@ -182,6 +194,8 @@ void LayoutScreen(int screen);
 void LoadReports();
 bool ShowInputBox(HWND parent, const wstring& title, wstring& value);
 int TabAt(int x, int y);
+Rect TabRect(int i);
+void ComputeFrame();          // one place computes the header + tab geometry
 
 // screens
 void DrawHome(Gdiplus::Graphics& g);
@@ -214,7 +228,7 @@ void OnFieldChanged(int id);
 // widgets
 void ClearWidgets();
 void AddButton(int id, const Rect& r, const wstring& label, int kind, bool enabled = true);
-void AddField(int id, const Rect& r, const wstring& value, bool password = false);
+void AddField(int id, const Rect& r, const wstring& value, bool password = false, bool multiline = false);
 void AddCombo(int id, const Rect& r, const wstring& value);   // read-only field that opens a list
 wstring FieldValue(int id);
 void SetFieldValue(int id, const wstring& v);
@@ -230,6 +244,8 @@ void StrokeRound(Gdiplus::Graphics& g, const Rect& r, int radius, const Gdiplus:
 void FillRect(Gdiplus::Graphics& g, const Rect& r, const Gdiplus::Color& c);
 void DrawStr(Gdiplus::Graphics& g, const wstring& s, const Rect& r, Gdiplus::Font* f,
              const Gdiplus::Color& c, int align, int valign = VA_CENTER);
+void DrawStrWrap(Gdiplus::Graphics& g, const wstring& s, const Rect& r, Gdiplus::Font* f,
+                 const Gdiplus::Color& c, int align, int valign = VA_CENTER);
 void DrawPill(Gdiplus::Graphics& g, const Rect& cell, const wstring& text,
               const Gdiplus::Color& bg, const Gdiplus::Color& fg, const Gdiplus::Color& border);
 void DrawStatusPill(Gdiplus::Graphics& g, const Rect& cell, const wstring& status);
@@ -247,6 +263,16 @@ void ShowDropdownKeys(const Rect& anchor, const vector<wstring>& items, const ve
 void ShowMultiSelect(const Rect& anchor, const vector<wstring>& items, const vector<wstring>& keys,
                      const vector<wstring>& selected, std::function<void(const vector<wstring>&)> cb);
 
+// every dropdown: its item list, the text the field shows, and the one place a
+// choice is applied (state + relabel + repaint)
+vector<wstring> DropdownItems(int id);
+wstring DropdownLabel(int id);
+void ApplyChoice(int id, int idx);
+void RefreshChoice();
+
+// settings: which row is selected in each of the three lists
+void SelectSettingsRow(int section, int row);
+
 // dialogs
 struct FormField {
     int id;
@@ -261,6 +287,8 @@ struct FormField {
     FormField() : id(0), type(0), hwnd(nullptr) {}
 };
 bool ShowFormDialog(HWND parent, const wstring& title, vector<FormField>& fields, wstring& errMsg);
+bool ShowDatePicker(HWND parent, const wstring& currentIso, wstring& outIso);
+void ShowOrderDetails(HWND parent, const WorkOrder& o, bool& editRequested);
 
 // actions
 void ActNewOrder();
@@ -280,8 +308,10 @@ void ActEquipmentAdd();
 void ActEquipmentEdit();
 void ActEquipmentDelete();
 void ActExecutorAdd();
+void ActExecutorEdit();
 void ActExecutorDelete();
 void ActShiftAdd();
+void ActShiftEdit();
 void ActShiftDelete();
 void ActBackup();
 void ActRestore();
@@ -293,5 +323,11 @@ bool OpenFileDialog(HWND owner, const wstring& title, const wchar_t* filter, wst
 void InfoBox(const wstring& text);
 void ErrorBox(const wstring& text);
 bool AskBox(const wstring& text);
+
+// ---- UI self test (runs inside the exe with --uitest) ----
+void SetTestMode(bool on);
+void SetTestDropdownIndex(int idx);
+void SetTestInput(const wstring& v);
+int RunUiSelfTests(wstring& out);
 
 }  // namespace ui

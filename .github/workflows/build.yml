@@ -39,7 +39,7 @@ jobs:
             ('call "' + $vcvars + '"'),
             ('cl ' + $common + ' /TC /DSQLITE_THREADSAFE=0 /DSQLITE_OMIT_LOAD_EXTENSION /DSQLITE_DEFAULT_MEMSTATUS=0 /DSQLITE_OMIT_DEPRECATED /c sqlite\sqlite3.c'),
             ('rc /nologo /fo build\app.res app.rc'),
-            ('cl ' + $common + ' /I. /Isqlite /Isrc /c src\app.cpp src\models.cpp src\db.cpp src\biz_rules.cpp src\biz_reports.cpp src\biz_backup.cpp src\ui.cpp src\screens.cpp src\dialogs.cpp src\commands.cpp src\main.cpp'),
+            ('cl ' + $common + ' /I. /Isqlite /Isrc /c src\app.cpp src\models.cpp src\db.cpp src\biz_rules.cpp src\biz_reports.cpp src\biz_backup.cpp src\ui.cpp src\screens.cpp src\dialogs.cpp src\commands.cpp src\ui_tests.cpp src\main.cpp'),
             'cl /nologo /MT /EHsc build\*.obj build\app.res /link /SUBSYSTEM:WINDOWS,6.01 /MACHINE:X86 /MANIFEST:EMBED /MANIFESTINPUT:app.manifest /OUT:dist\native\WorkLog.exe user32.lib gdi32.lib gdiplus.lib shell32.lib comdlg32.lib ole32.lib advapi32.lib'
           )
           Set-Content -Path build-native.bat -Value $lines -Encoding ascii
@@ -110,6 +110,21 @@ jobs:
           $code = $LASTEXITCODE
           Get-Content 'dist\native\screens\tests.txt' -Encoding UTF8 | ForEach-Object { Write-Host $_ }
           if ($code -ne 0) { throw ('rules tests failed with exit code ' + $code) }
+
+      - name: UI tests (real window, real buttons, real save path)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          New-Item -ItemType Directory -Force -Path dist\native\screens | Out-Null
+          $out = 'dist\native\screens\uitest.txt'
+          if (Test-Path $out) { Remove-Item $out }
+          $p = Start-Process -FilePath 'dist\native\WorkLog.exe' -ArgumentList '--uitest',$out -PassThru -Wait
+          Write-Host ("uitest exit " + $p.ExitCode)
+          if (-not (Test-Path $out)) { throw 'the UI self test wrote no report' }
+          Get-Content $out -Encoding UTF8 | ForEach-Object { Write-Host $_ }
+          $txt = Get-Content $out -Raw -Encoding UTF8
+          if ($txt -match 'FAIL') { throw 'UI tests reported a failure' }
+          if ($p.ExitCode -ne 0) { throw ('UI tests failed with exit code ' + $p.ExitCode) }
 
       - name: Window shot + icon in the exe
         shell: pwsh

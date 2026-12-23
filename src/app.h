@@ -37,6 +37,8 @@ wstring TodayIso();
 wstring NowStamp();                 // 'YYYY-MM-DD HH:MM:SS'
 wstring TimestampForFile();         // 'YYYYMMDD-HHMMSS'
 bool IsIsoDate(const wstring& s);
+bool ParseFlexibleDate(const wstring& text, wstring& iso);  // ISO or 22/12/2026 or Arabic digits
+int  DaysInMonthIso(int year, int month);
 bool IsWeekendIso(const wstring& iso);
 int  DayOfWeekIso(const wstring& iso);   // 0=Sunday .. 6=Saturday
 wstring AddDaysIso(const wstring& iso, int delta);

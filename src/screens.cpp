@@ -63,6 +63,25 @@ static wstring ExecutorsText(Db& db, const wstring& orderId) {
     return out;
 }
 
+// The executors field shows the chosen names, not just a count.
+static wstring ExecutorsLabel() {
+    App& a = A();
+    if (a.formExecutors.empty()) return L"المنفذين";
+    wstring names;
+    for (size_t i = 0; i < a.formExecutors.size(); i++) {
+        for (size_t k = 0; k < a.executors.size(); k++) {
+            if (a.executors[k].id == a.formExecutors[i]) {
+                if (!names.empty()) names += L"، ";
+                names += a.executors[k].name;
+                break;
+            }
+        }
+    }
+    if (names.empty()) return L"المنفذين";
+    if (a.formExecutors.size() > 1) names += L" (" + FormatInt((int)a.formExecutors.size()) + L")";
+    return names;
+}
+
 // ---------------- layout ----------------
 void LayoutScreen(int screen) {
     App& a = A();
@@ -113,46 +132,49 @@ void LayoutScreen(int screen) {
         g_newCard = Rect(c.x, y, c.w, cardH);
         int inner = g_newCard.x + S(20);
         int innerW = g_newCard.w - S(40);
-        int rowH = S(58);
-        int top = g_newCard.y + S(64);
+        int rowH = S(54);
+        int top = g_newCard.y + S(60);
         int colW = (innerW - S(24)) / 2;
         int rightCol = inner;
         int leftCol = inner + colW + S(24);
 
         // right column
         g_newRows[0] = Rect(rightCol, top, colW, rowH);
-        AddButton(ID_NEW_DATE, Rect(g_newRows[0].x, g_newRows[0].y + S(20), S(250), bh),
+        AddButton(ID_NEW_DATE, Rect(g_newRows[0].x, g_newRows[0].y + S(18), colW, bh),
                   ArabicLongDate(a.formDate), 5);
         g_newRows[1] = Rect(rightCol, top + rowH, colW, rowH);
-        AddButton(ID_NEW_SHIFT, Rect(g_newRows[1].x, g_newRows[1].y + S(20), colW, bh),
-                  a.formShift.empty() ? L"اختر الوردية" : a.formShift, 4);
+        AddButton(ID_NEW_SHIFT, Rect(g_newRows[1].x, g_newRows[1].y + S(18), colW, bh),
+                  DropdownLabel(ID_NEW_SHIFT), 4);
         g_newRows[2] = Rect(rightCol, top + rowH * 2, colW, rowH);
-        AddButton(ID_NEW_STATUS, Rect(g_newRows[2].x, g_newRows[2].y + S(20), colW, bh), a.formStatus, 4);
+        AddButton(ID_NEW_STATUS, Rect(g_newRows[2].x, g_newRows[2].y + S(18), colW, bh),
+                  DropdownLabel(ID_NEW_STATUS), 4);
         g_newRows[3] = Rect(rightCol, top + rowH * 3, colW, rowH);
-        AddField(ID_NEW_HOURS, Rect(g_newRows[3].x, g_newRows[3].y + S(20), S(120), bh), a.formHours);
+        AddField(ID_NEW_HOURS, Rect(g_newRows[3].x, g_newRows[3].y + S(18), S(120), bh), a.formHours);
 
         // left column
         g_newRows[4] = Rect(leftCol, top, colW, rowH);
-        wstring equipLabel = L"اختر المعدة";
-        for (size_t k = 0; k < a.equipment.size(); k++) {
-            if (a.equipment[k].id == a.formEquipmentId) equipLabel = a.equipment[k].name;
-        }
-        AddButton(ID_NEW_EQUIP, Rect(g_newRows[4].x, g_newRows[4].y + S(20), colW, bh), equipLabel, 4);
+        AddButton(ID_NEW_EQUIP, Rect(g_newRows[4].x, g_newRows[4].y + S(18), colW, bh),
+                  DropdownLabel(ID_NEW_EQUIP), 4);
         g_newRows[5] = Rect(leftCol, top + rowH, colW, rowH);
-        AddButton(ID_NEW_TYPE, Rect(g_newRows[5].x, g_newRows[5].y + S(20), colW, bh), a.formType, 4);
+        AddButton(ID_NEW_TYPE, Rect(g_newRows[5].x, g_newRows[5].y + S(18), colW, bh),
+                  DropdownLabel(ID_NEW_TYPE), 4);
         Rect execRow(leftCol, top + rowH * 2, colW, rowH);
-        AddButton(ID_NEW_EXEC, Rect(execRow.x, execRow.y + S(20), colW, bh), L"المنفذين", 4);
+        AddButton(ID_NEW_EXEC, Rect(execRow.x, execRow.y + S(18), colW, bh), ExecutorsLabel(), 4);
         Rect photoRow(leftCol, top + rowH * 3, colW, rowH);
-        AddButton(ID_NEW_PHOTOS, Rect(photoRow.x, photoRow.y + S(20), colW, bh), L"مرفقات صور (0/6)", 1);
+        AddButton(ID_NEW_PHOTOS, Rect(photoRow.x, photoRow.y + S(18), colW, bh),
+                  L"مرفقات صور (" + FormatInt((int)a.formPhotos.size()) + L"/6)", 1);
 
-        int dy = top + rowH * 4 + S(4);
-        g_newDesc = Rect(inner, dy, innerW, S(70));
-        AddField(ID_NEW_DESC, Rect(g_newDesc.x, g_newDesc.y + S(20), innerW, S(44)), a.formDesc);
-        int sy = dy + S(70) + S(8);
-        g_newStop = Rect(inner, sy, innerW, S(60));
-        AddField(ID_NEW_STOP, Rect(g_newStop.x, g_newStop.y + S(20), innerW, bh), a.formStop);
+        // the description wraps over three lines and the stop reason over two
+        int dy = top + rowH * 4 + S(8);
+        g_newDesc = Rect(inner, dy, innerW, S(18) + S(66));
+        AddField(ID_NEW_DESC, Rect(g_newDesc.x, g_newDesc.y + S(18), innerW, S(66)), a.formDesc,
+                 false, true);
+        int sy = dy + g_newDesc.h + S(8);
+        g_newStop = Rect(inner, sy, innerW, S(18) + S(46));
+        AddField(ID_NEW_STOP, Rect(g_newStop.x, g_newStop.y + S(18), innerW, S(46)), a.formStop,
+                 false, true);
 
-        int by = sy + S(60) + S(14);
+        int by = sy + g_newStop.h + S(12);
         AddButton(ID_NEW_SAVE, Rect(c.x + c.w - S(170), by, S(170), S(42)), L"حفظ العمل", 0);
         AddButton(ID_NEW_CLEAR, Rect(c.x + c.w - S(170) - gap - S(140), by, S(140), S(42)), L"عمل جديد", 1);
         break;
@@ -164,11 +186,13 @@ void LayoutScreen(int screen) {
         AddButton(ID_LOG_TO, Rect(c.right() - w1 * 2 - gap, y + S(20), w1, bh), ArabicLongDate(a.logTo), 5);
         g_logFromRect = Rect(c.right() - w1, y + S(20), w1, bh);
         g_logToRect = Rect(c.right() - w1 * 2 - gap, y + S(20), w1, bh);
-        AddButton(ID_LOG_EQUIP, Rect(c.right() - w1 * 3 - gap * 2, y + S(20), w1, bh), L"كل المعدات", 4);
-        AddButton(ID_LOG_TYPE, Rect(c.right() - w1 * 4 - gap * 3, y + S(20), w1, bh), L"كل الأنواع", 4);
+        AddButton(ID_LOG_EQUIP, Rect(c.right() - w1 * 3 - gap * 2, y + S(20), w1, bh),
+                  DropdownLabel(ID_LOG_EQUIP), 4);
+        AddButton(ID_LOG_TYPE, Rect(c.right() - w1 * 4 - gap * 3, y + S(20), w1, bh),
+                  DropdownLabel(ID_LOG_TYPE), 4);
         int y2 = y + S(60);
-        AddButton(ID_LOG_STATUS, Rect(c.right() - w1, y2, w1, bh), L"كل الحالات", 4);
-        AddButton(ID_LOG_EXEC, Rect(c.right() - w1 * 2 - gap, y2, w1, bh), L"كل المنفذين", 4);
+        AddButton(ID_LOG_STATUS, Rect(c.right() - w1, y2, w1, bh), DropdownLabel(ID_LOG_STATUS), 4);
+        AddButton(ID_LOG_EXEC, Rect(c.right() - w1 * 2 - gap, y2, w1, bh), DropdownLabel(ID_LOG_EXEC), 4);
         AddField(ID_LOG_SEARCH, Rect(c.right() - w1 * 4 - gap * 3, y2, w1 * 2 + gap, bh), a.logSearch);
         AddButton(ID_LOG_TRASH, Rect(c.x, y2, S(130), bh), a.logTrash ? L"عرض السجل" : L"المحذوفات", 3);
         AddButton(ID_LOG_EDIT, Rect(c.x + S(130) + gap, y2, S(90), bh), L"تعديل", 1);
@@ -201,7 +225,7 @@ void LayoutScreen(int screen) {
     }
     case SC_EQUIPMENT: {
         int y = c.y;
-        AddButton(ID_EQ_PICK, Rect(c.right() - S(320), y, S(320), bh), L"اختر المعدة", 4);
+        AddButton(ID_EQ_PICK, Rect(c.right() - S(320), y, S(320), bh), DropdownLabel(ID_EQ_PICK), 4);
         int cardTop = y + bh + gap;
         g_eqCard = Rect(c.x, cardTop, c.w, S(150));
         int statW = (c.w - gap * 2) / 3;
@@ -225,13 +249,15 @@ void LayoutScreen(int screen) {
     case SC_SETTINGS: {
         int y = c.y;
         int thirdW = (c.w - gap * 2) / 3;
-        int tableH = c.bottom() - y - S(60);
-        Rect eqRect(c.x + c.w - thirdW, y, thirdW, tableH);
-        Rect exRect(c.x + c.w - thirdW * 2 - gap, y, thirdW, tableH);
-        Rect shRect(c.x, y, thirdW, tableH);
-        g_setEquipTable = Rect(eqRect.x, eqRect.y + S(40), eqRect.w, eqRect.h - S(40));
-        g_setExecTable = Rect(exRect.x, exRect.y + S(40), exRect.w, exRect.h - S(40));
-        g_setShiftTable = Rect(shRect.x, shRect.y + S(40), shRect.w, shRect.h - S(40));
+        int cardH = c.bottom() - y - S(96);
+        Rect eqRect(c.x + c.w - thirdW, y, thirdW, cardH);
+        Rect exRect(c.x + c.w - thirdW * 2 - gap, y, thirdW, cardH);
+        Rect shRect(c.x, y, thirdW, cardH);
+        int listH = cardH - S(40) - S(50);
+        g_setEquipTable = Rect(eqRect.x, eqRect.y + S(40), eqRect.w, listH);
+        g_setExecTable = Rect(exRect.x, exRect.y + S(40), exRect.w, listH);
+        g_setShiftTable = Rect(shRect.x, shRect.y + S(40), shRect.w, listH);
+
         vector<Column> eqCols;
         eqCols.push_back(Column(L"الكود", 80, AL_CENTER));
         eqCols.push_back(Column(L"المعدة", 200, AL_RIGHT));
@@ -240,15 +266,33 @@ void LayoutScreen(int screen) {
         exCols.push_back(Column(L"الاسم", 200, AL_RIGHT));
         vector<Column> shCols;
         shCols.push_back(Column(L"الوردية", 200, AL_RIGHT));
-        a.table.Set(g_setEquipTable, eqCols, S(34), S(32));
-        a.table.rowCount = (int)a.equipment.size();
-        AddButton(ID_SET_EQ_ADD, Rect(eqRect.x, eqRect.bottom() - S(44), S(100), S(34)), L"إضافة", 0);
-        AddButton(ID_SET_EQ_EDIT, Rect(eqRect.x + S(108), eqRect.bottom() - S(44), S(90), S(34)), L"تعديل", 1);
-        AddButton(ID_SET_EQ_DEL, Rect(eqRect.x + S(206), eqRect.bottom() - S(44), S(90), S(34)), L"حذف", 2);
-        AddButton(ID_SET_EXEC_ADD, Rect(exRect.x, exRect.bottom() - S(44), S(100), S(34)), L"إضافة", 0);
-        AddButton(ID_SET_EXEC_DEL, Rect(exRect.x + S(108), exRect.bottom() - S(44), S(90), S(34)), L"حذف", 2);
-        AddButton(ID_SET_SHIFT_ADD, Rect(shRect.x, shRect.bottom() - S(44), S(100), S(34)), L"إضافة", 0);
-        AddButton(ID_SET_SHIFT_DEL, Rect(shRect.x + S(108), shRect.bottom() - S(44), S(90), S(34)), L"حذف", 2);
+
+        // the three lists are App state, so the selected row survives every repaint
+        a.setEqTable.Set(g_setEquipTable, eqCols, S(34), S(32));
+        a.setEqTable.rowCount = (int)a.equipment.size();
+        a.setEqTable.Clamp();
+        a.setExecTable.Set(g_setExecTable, exCols, S(34), S(32));
+        a.setExecTable.rowCount = (int)a.executors.size();
+        a.setExecTable.Clamp();
+        a.setShiftTable.Set(g_setShiftTable, shCols, S(34), S(32));
+        a.setShiftTable.rowCount = (int)a.shifts.size();
+        a.setShiftTable.Clamp();
+
+        int bw = S(92), bgap = S(8);
+        int bY = 0;
+        bY = eqRect.bottom() - S(46);
+        AddButton(ID_SET_EQ_ADD, Rect(eqRect.right() - bw, bY, bw, S(34)), L"إضافة", 0);
+        AddButton(ID_SET_EQ_EDIT, Rect(eqRect.right() - bw * 2 - bgap, bY, bw, S(34)), L"تعديل", 1);
+        AddButton(ID_SET_EQ_DEL, Rect(eqRect.right() - bw * 3 - bgap * 2, bY, bw, S(34)), L"حذف", 2);
+        bY = exRect.bottom() - S(46);
+        AddButton(ID_SET_EXEC_ADD, Rect(exRect.right() - bw, bY, bw, S(34)), L"إضافة", 0);
+        AddButton(ID_SET_EXEC_EDIT, Rect(exRect.right() - bw * 2 - bgap, bY, bw, S(34)), L"تعديل", 1);
+        AddButton(ID_SET_EXEC_DEL, Rect(exRect.right() - bw * 3 - bgap * 2, bY, bw, S(34)), L"حذف", 2);
+        bY = shRect.bottom() - S(46);
+        AddButton(ID_SET_SHIFT_ADD, Rect(shRect.right() - bw, bY, bw, S(34)), L"إضافة", 0);
+        AddButton(ID_SET_SHIFT_EDIT, Rect(shRect.right() - bw * 2 - bgap, bY, bw, S(34)), L"تعديل", 1);
+        AddButton(ID_SET_SHIFT_DEL, Rect(shRect.right() - bw * 3 - bgap * 2, bY, bw, S(34)), L"حذف", 2);
+
         AddButton(ID_SET_BACKUP, Rect(c.x, c.bottom() - S(44), S(160), S(34)), L"نسخة احتياطية", 0);
         AddButton(ID_SET_RESTORE, Rect(c.x + S(168), c.bottom() - S(44), S(140), S(34)), L"استعادة", 1);
         break;
@@ -340,24 +384,10 @@ void DrawNewOrder(Graphics& g) {
     DrawLabel(g, a.formStatus == kStatusStopped ? L"سبب التوقف (مطلوب مع حالة «متوقف»)" : L"سبب التوقف (بيتطلب بس مع «متوقف»)",
               Rect(g_newStop.x, g_newStop.y, g_newStop.w, S(18)));
     if (a.formStatus != kStatusStopped) {
-        FillRect(g, Rect(g_newStop.x, g_newStop.y + S(20), g_newStop.w, S(36)), C(0xF1, 0xF4, 0xF8));
+        FillRect(g, Rect(g_newStop.x, g_newStop.y + S(18), g_newStop.w, S(46)), C(0xF1, 0xF4, 0xF8));
     }
-    wstring exec = L"المنفذين";
-    if (!a.formExecutors.empty()) exec += L" (" + FormatInt((int)a.formExecutors.size()) + L" مختار)";
-    DrawStr(g, exec, Rect(g_newCard.x + S(20), g_newCard.y + S(20) + S(58) * 2 + S(20),
-                          S(200), S(18)), a.fSmall, kMuted, AL_RIGHT);
-    wstring photos = L"مرفقات صور (" + FormatInt((int)a.formPhotos.size()) + L"/6)";
-    for (size_t i = 0; i < a.buttons.size(); i++) {
-        if (a.buttons[i].id == ID_NEW_PHOTOS) a.buttons[i].label = photos;
-        if (a.buttons[i].id == ID_NEW_EXEC) a.buttons[i].label = exec;
-    }
-    for (size_t i = 0; i < a.buttons.size(); i++) {
-        if (a.buttons[i].id == ID_NEW_EQUIP && !a.formEquipmentId.empty()) {
-            for (size_t k = 0; k < a.equipment.size(); k++) {
-                if (a.equipment[k].id == a.formEquipmentId) a.buttons[i].label = a.equipment[k].name;
-            }
-        }
-    }
+    // every label on this screen is built in LayoutScreen from the state; nothing
+    // is patched here any more, so a choice shows up as soon as it is made
 }
 
 void DrawLog(Graphics& g) {
@@ -398,16 +428,6 @@ void DrawLog(Graphics& g) {
 
 void DrawEquipment(Graphics& g) {
     App& a = A();
-    wstring pick = L"اختر المعدة";
-    if (!a.eqId.empty()) {
-        for (size_t i = 0; i < a.equipment.size(); i++) {
-            if (a.equipment[i].id == a.eqId) pick = a.equipment[i].code + L" — " + a.equipment[i].name;
-        }
-    }
-    for (size_t i = 0; i < a.buttons.size(); i++) {
-        if (a.buttons[i].id == ID_EQ_PICK) a.buttons[i].label = pick;
-    }
-
     DrawCardFrame(g, g_eqCard);
     DrawStr(g, L"كارت المعدة", Rect(g_eqCard.x + S(20), g_eqCard.y + S(10), g_eqCard.w - S(40), S(24)),
             a.fTitle, kText, AL_RIGHT);
@@ -473,10 +493,11 @@ void DrawSettings(Graphics& g) {
     App& a = A();
     int gap = S(10);
     int thirdW = (g_content.w - gap * 2) / 3;
-    Rect eqRect(g_content.x + g_content.w - thirdW, g_content.y, thirdW, g_content.bottom() - g_content.y - S(60));
+    Rect eqRect(g_content.x + g_content.w - thirdW, g_content.y, thirdW,
+                g_content.bottom() - g_content.y - S(96));
     Rect exRect(g_content.x + g_content.w - thirdW * 2 - gap, g_content.y, thirdW,
-                g_content.bottom() - g_content.y - S(60));
-    Rect shRect(g_content.x, g_content.y, thirdW, g_content.bottom() - g_content.y - S(60));
+                g_content.bottom() - g_content.y - S(96));
+    Rect shRect(g_content.x, g_content.y, thirdW, g_content.bottom() - g_content.y - S(96));
     DrawCardFrame(g, eqRect);
     DrawCardFrame(g, exRect);
     DrawCardFrame(g, shRect);
@@ -487,41 +508,40 @@ void DrawSettings(Graphics& g) {
     DrawStr(g, L"الورديات", Rect(shRect.x + S(16), shRect.y + S(10), shRect.w - S(32), S(24)),
             a.fBold, kText, AL_RIGHT);
 
-    // equipment table
-    g_setEquipObj.Set(g_setEquipTable, { Column(L"الكود", 80, AL_CENTER), Column(L"المعدة", 200, AL_RIGHT),
-                                         Column(L"الحالة", 90, AL_CENTER) }, S(34), S(32));
-    g_setEquipObj.rowCount = (int)a.equipment.size();
-    g_setEquipObj.Clamp();
-    DrawTableCard(g, g_setEquipObj);
-    int vis = g_setEquipObj.RowsVisible();
-    for (int i = g_setEquipObj.scroll; i < (int)a.equipment.size() && i < g_setEquipObj.scroll + vis; i++) {
+    // equipment
+    DrawTableCard(g, a.setEqTable);
+    int vis = a.setEqTable.RowsVisible();
+    for (int i = a.setEqTable.scroll; i < (int)a.equipment.size() && i < a.setEqTable.scroll + vis; i++) {
         Equipment& e = a.equipment[i];
-        Rect c0 = g_setEquipObj.CellRect(i, 0), c1 = g_setEquipObj.CellRect(i, 1), c2 = g_setEquipObj.CellRect(i, 2);
+        RowBg(g, a.setEqTable, i, i == a.setEqTable.sel, i == a.setEqTable.hover);
+        Rect c0 = a.setEqTable.CellRect(i, 0), c1 = a.setEqTable.CellRect(i, 1);
+        Rect c2 = a.setEqTable.CellRect(i, 2);
         DrawStr(g, e.code, Rect(c0.x, c0.y, c0.w, c0.h), a.fSmall, kMuted, AL_CENTER);
         DrawStr(g, e.name, Rect(c1.x + S(8), c1.y, c1.w - S(16), c1.h), a.fBody, kText, AL_RIGHT);
         DrawStr(g, e.state, Rect(c2.x, c2.y, c2.w, c2.h), a.fSmall, kMuted, AL_CENTER);
     }
+    if (a.equipment.empty()) DrawEmptyRow(g, a.setEqTable, L"أضف معدات من زر إضافة");
+
     // executors
-    g_setExecObj.Set(g_setExecTable, { Column(L"الاسم", 200, AL_RIGHT) }, S(34), S(32));
-    g_setExecObj.rowCount = (int)a.executors.size();
-    g_setExecObj.Clamp();
-    DrawTableCard(g, g_setExecObj);
-    vis = g_setExecObj.RowsVisible();
-    for (int i = g_setExecObj.scroll; i < (int)a.executors.size() && i < g_setExecObj.scroll + vis; i++) {
-        Rect c0 = g_setExecObj.CellRect(i, 0);
-        DrawStr(g, a.executors[i].name, Rect(c0.x + S(10), c0.y, c0.w - S(20), c0.h), a.fBody, kText, AL_RIGHT);
+    DrawTableCard(g, a.setExecTable);
+    vis = a.setExecTable.RowsVisible();
+    for (int i = a.setExecTable.scroll; i < (int)a.executors.size() && i < a.setExecTable.scroll + vis; i++) {
+        RowBg(g, a.setExecTable, i, i == a.setExecTable.sel, i == a.setExecTable.hover);
+        Rect c0 = a.setExecTable.CellRect(i, 0);
+        DrawStr(g, a.executors[i].name, Rect(c0.x + S(10), c0.y, c0.w - S(20), c0.h), a.fBody, kText,
+                AL_RIGHT);
     }
-    if (a.executors.empty()) DrawEmptyRow(g, g_setExecObj, L"أضف أسماء المنفذين");
+    if (a.executors.empty()) DrawEmptyRow(g, a.setExecTable, L"أضف أسماء المنفذين");
+
     // shifts
-    g_setShiftObj.Set(g_setShiftTable, { Column(L"الوردية", 200, AL_RIGHT) }, S(34), S(32));
-    g_setShiftObj.rowCount = (int)a.shifts.size();
-    g_setShiftObj.Clamp();
-    DrawTableCard(g, g_setShiftObj);
-    vis = g_setShiftObj.RowsVisible();
-    for (int i = g_setShiftObj.scroll; i < (int)a.shifts.size() && i < g_setShiftObj.scroll + vis; i++) {
-        Rect c0 = g_setShiftObj.CellRect(i, 0);
+    DrawTableCard(g, a.setShiftTable);
+    vis = a.setShiftTable.RowsVisible();
+    for (int i = a.setShiftTable.scroll; i < (int)a.shifts.size() && i < a.setShiftTable.scroll + vis; i++) {
+        RowBg(g, a.setShiftTable, i, i == a.setShiftTable.sel, i == a.setShiftTable.hover);
+        Rect c0 = a.setShiftTable.CellRect(i, 0);
         DrawStr(g, a.shifts[i], Rect(c0.x + S(10), c0.y, c0.w - S(20), c0.h), a.fBody, kText, AL_RIGHT);
     }
+    if (a.shifts.empty()) DrawEmptyRow(g, a.setShiftTable, L"أضف الورديات");
 }
 
 void DrawReports(Graphics& g) {

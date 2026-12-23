@@ -51,7 +51,8 @@ App::App()
       screen(SC_HOME), fBody(nullptr), fSmall(nullptr), fBold(nullptr),
       fTitle(nullptr), fNum(nullptr), fTab(nullptr), fHuge(nullptr), hotButton(-1),
       homeSel(-1), logTrash(false), logPage(0), logPageSize(20), logSel(-1),
-      eqHistoryCount(0), countEquipment(0), countOrders(0), countExecutors(0), countDeleted(0) {}
+      eqHistoryCount(0), countEquipment(0), countOrders(0), countExecutors(0), countDeleted(0),
+      setFocus(0), testMode(false), testDropdownIndex(0), testDialogOk(false) {}
 
 App& A() {
     static App inst;
@@ -159,6 +160,26 @@ void DrawStr(Graphics& g, const wstring& s, const Rect& r, Font* f, const Color&
     sf.SetFormatFlags(StringFormatFlagsNoWrap | StringFormatFlagsNoClip);
     if (HasArabic(s)) sf.SetFormatFlags(sf.GetFormatFlags() | StringFormatFlagsDirectionRightToLeft);
     sf.SetTrimming(StringTrimmingEllipsisCharacter);
+    sf.SetLineAlignment(valign == VA_TOP ? StringAlignmentNear : StringAlignmentCenter);
+    switch (align) {
+    case AL_RIGHT: sf.SetAlignment(StringAlignmentNear); break;
+    case AL_LEFT: sf.SetAlignment(StringAlignmentFar); break;
+    default: sf.SetAlignment(StringAlignmentCenter); break;
+    }
+    SolidBrush b(c);
+    RectF rf((REAL)r.x, (REAL)r.y, (REAL)r.w, (REAL)r.h);
+    g.DrawString(s.c_str(), (INT)s.size(), f, rf, &sf, &b);
+}
+
+// The same text box, but the words wrap inside it instead of being cut with an
+// ellipsis: used for the work description and the stop reason.
+void DrawStrWrap(Graphics& g, const wstring& s, const Rect& r, Font* f, const Color& c,
+                 int align, int valign) {
+    if (!f || s.empty()) return;
+    StringFormat sf;
+    sf.SetFormatFlags(0);
+    if (HasArabic(s)) sf.SetFormatFlags(sf.GetFormatFlags() | StringFormatFlagsDirectionRightToLeft);
+    sf.SetTrimming(StringTrimmingEllipsisWord);
     sf.SetLineAlignment(valign == VA_TOP ? StringAlignmentNear : StringAlignmentCenter);
     switch (align) {
     case AL_RIGHT: sf.SetAlignment(StringAlignmentNear); break;
@@ -305,7 +326,7 @@ void AddButton(int id, const Rect& r, const wstring& label, int kind, bool enabl
     a.buttons.push_back(b);
 }
 
-void AddField(int id, const Rect& r, const wstring& value, bool password) {
+void AddField(int id, const Rect& r, const wstring& value, bool password, bool multiline) {
     App& a = A();
     for (size_t i = 0; i < a.fields.size(); i++) {
         if (a.fields[i].id == id) {
@@ -314,7 +335,9 @@ void AddField(int id, const Rect& r, const wstring& value, bool password) {
             return;
         }
     }
-    DWORD style = WS_CHILD | WS_VISIBLE | ES_AUTOHSCROLL | ES_RIGHT;
+    DWORD style = WS_CHILD | WS_VISIBLE | ES_RIGHT;
+    if (multiline) style |= ES_MULTILINE | ES_WANTRETURN | ES_AUTOVSCROLL;
+    else style |= ES_AUTOHSCROLL;
     if (password) style |= ES_PASSWORD;
     HWND h = CreateWindowExW(WS_EX_RTLREADING | WS_EX_NOPARENTNOTIFY, L"EDIT", value.c_str(),
                              style, r.x, r.y, r.w, r.h, a.hwnd, (HMENU)(INT_PTR)id, a.inst, nullptr);
@@ -357,17 +380,31 @@ static const wchar_t* kTabTitles[SC_COUNT] = {
 static const int kTabWidths[SC_COUNT] = { 110, 110, 118, 118, 104, 96 };
 
 
-static void ComputeFrame() {
+// One place computes the frame geometry. It is called from WM_SIZE, from every
+// layout and from every click, so the tab that is drawn and the tab that is hit
+// are always the same rectangle (before, it was only computed while painting,
+// so a click that arrived before the repaint landed on the old tab).
+void ComputeFrame() {
     App& a = A();
     g_headerH = S(64);
     g_tabsH = S(46);
     g_statusH = S(28);
-    int x = a.width - S(20);
+    int pad = S(20);
+    int avail = a.width - pad * 2;
+    if (avail < S(360)) avail = S(360);
+    int w = avail / SC_COUNT;                  // equal share for every tab
+    int x = a.width - pad;                     // right to left
     for (int i = 0; i < SC_COUNT; i++) {
-        int w = S(kTabWidths[i]);
-        x -= w;
-        g_tabRects[i] = Rect(x, g_headerH, w, g_tabsH);
+        int tw = (i == SC_COUNT - 1) ? (x - pad) : w;
+        if (tw < S(64)) tw = S(64);
+        x -= tw;
+        g_tabRects[i] = Rect(x, g_headerH, tw, g_tabsH);
     }
+}
+
+Rect TabRect(int i) {
+    if (i < 0 || i >= SC_COUNT) return Rect();
+    return g_tabRects[i];
 }
 
 void DrawFrame(Graphics& g) {
@@ -378,10 +415,14 @@ void DrawFrame(Graphics& g) {
     FillRect(g, Rect(0, 0, a.width, g_headerH), kHeaderBg);
     FillRect(g, Rect(0, g_headerH - S(1), a.width, S(1)), kBorder);
     int pad = S(20);
+    int innerW = a.width - pad * 2;
+    int titleW = innerW * 58 / 100;
+    int dateW = innerW - titleW - S(24);
+    if (dateW < S(200)) dateW = S(200);
     // right side: title
-    Rect titleR(a.width - pad - S(520), S(10), S(520), S(26));
+    Rect titleR(a.width - pad - titleW, S(10), titleW, S(26));
     DrawStr(g, L"سجل الأعمال اليومية", titleR, a.fTitle, C(255, 255, 255), AL_RIGHT);
-    Rect subR(a.width - pad - S(520), S(34), S(520), S(20));
+    Rect subR(a.width - pad - titleW, S(34), titleW, S(20));
     DrawStr(g, L"محطة أبوقير الجديدة · إدارة GIS — نسخة سطح المكتب", subR, a.fSmall, kHeaderSub, AL_RIGHT);
     // left side: the date in context — the selected attendance date on that screen,
     // today everywhere else
@@ -391,7 +432,7 @@ void DrawFrame(Graphics& g) {
     else if (a.screen == SC_REPORTS && IsIsoDate(a.repDate)) headerDate = a.repDate;
     // One unified date line, same Arabic format as every date field in the app.
     // The old small ISO line ("2026-12-22 (الثلاثاء)") is gone for good.
-    Rect dateR(pad, S(22), S(360), S(22));
+    Rect dateR(pad, S(22), dateW, S(22));
     DrawStr(g, ArabicLongDate(headerDate), dateR, a.fBold, kHeaderText, AL_LEFT);
 
     // tabs
@@ -519,7 +560,7 @@ bool Start(HINSTANCE inst, const wstring& dataFolder, bool showWindow) {
     WNDCLASSEXW wc;
     ZeroMemory(&wc, sizeof(wc));
     wc.cbSize = sizeof(wc);
-    wc.style = CS_HREDRAW | CS_VREDRAW;
+    wc.style = CS_HREDRAW | CS_VREDRAW | CS_DBLCLKS;
     wc.lpfnWndProc = WndProc;
     wc.hInstance = inst;
     wc.hCursor = LoadCursorW(nullptr, IDC_ARROW);
@@ -683,6 +724,7 @@ void ReloadCurrent() {
 // ---------------- file dialogs / message boxes ----------------
 bool SaveFileDialog(HWND owner, const wstring& title, const wstring& defaultName,
                     const wchar_t* filter, wstring& outPath) {
+    if (A().testMode) { outPath.clear(); return false; }
     wchar_t buf[MAX_PATH * 2];
     lstrcpynW(buf, defaultName.c_str(), MAX_PATH * 2);
     OPENFILENAMEW ofn;
@@ -701,6 +743,7 @@ bool SaveFileDialog(HWND owner, const wstring& title, const wstring& defaultName
 }
 
 bool OpenFileDialog(HWND owner, const wstring& title, const wchar_t* filter, wstring& outPath) {
+    if (A().testMode) { outPath.clear(); return false; }
     wchar_t buf[MAX_PATH * 2];
     buf[0] = 0;
     OPENFILENAMEW ofn;
@@ -718,16 +761,23 @@ bool OpenFileDialog(HWND owner, const wstring& title, const wchar_t* filter, wst
 }
 
 void InfoBox(const wstring& text) {
+    if (A().testMode) { A().testLastMessage = text; return; }
     MessageBoxW(A().hwnd, text.c_str(), L"سجل الأعمال اليومية", MB_OK | MB_ICONINFORMATION);
 }
 
 void ErrorBox(const wstring& text) {
+    if (A().testMode) { A().testLastMessage = text; return; }
     MessageBoxW(A().hwnd, text.c_str(), L"سجل الأعمال اليومية", MB_OK | MB_ICONERROR);
 }
 
 bool AskBox(const wstring& text) {
+    if (A().testMode) { A().testLastMessage = text; return true; }
     return MessageBoxW(A().hwnd, text.c_str(), L"تأكيد", MB_YESNO | MB_ICONQUESTION) == IDYES;
 }
+
+void SetTestMode(bool on) { A().testMode = on; }
+void SetTestDropdownIndex(int idx) { A().testDropdownIndex = idx; }
+void SetTestInput(const wstring& v) { A().testInputValue = v; }
 
 // ---------------- window procedure ----------------
 // The native EDIT controls must follow the theme: without this they are painted
@@ -774,6 +824,7 @@ static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         if (wp != SIZE_MINIMIZED) {
             a.width = LOWORD(lp);
             a.height = HIWORD(lp);
+            ComputeFrame();
             LayoutScreen(a.screen);
             InvalidateRect(hwnd, nullptr, FALSE);
         }
@@ -799,6 +850,7 @@ static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         return 0;
     case WM_LBUTTONDOWN: {
         int x = GET_X_LPARAM(lp), y = GET_Y_LPARAM(lp);
+        ComputeFrame();
         OnClick(x, y, false);
         return 0;
     }

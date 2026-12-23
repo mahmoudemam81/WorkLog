@@ -112,6 +112,7 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE hPrev, LPWSTR lpCmdLine, int nCmd
     wstring shotFolder;
     wstring windowShotPath;
     wstring dateArg;
+    wstring uiTestPath;
     bool shotMode = false;
     for (int i = 1; i < argc; i++) {
         if (lstrcmpiW(argv[i], L"--screenshots") == 0 && i + 1 < argc) {
@@ -124,6 +125,9 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE hPrev, LPWSTR lpCmdLine, int nCmd
         } else if (lstrcmpiW(argv[i], L"--date") == 0 && i + 1 < argc) {
             dateArg = argv[i + 1];
             i++;
+        } else if (lstrcmpiW(argv[i], L"--uitest") == 0 && i + 1 < argc) {
+            uiTestPath = argv[i + 1];
+            i++;
         }
     }
 
@@ -132,6 +136,13 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE hPrev, LPWSTR lpCmdLine, int nCmd
     App& a = A();
     wstring folder = ExeFolder();
     wstring dataFolder = JoinPath(folder, L"data");
+    if (!uiTestPath.empty()) {
+        // the self test gets a throw-away database so it never touches real data
+        wchar_t tmp[MAX_PATH];
+        tmp[0] = 0;
+        GetTempPathW(MAX_PATH, tmp);
+        dataFolder = JoinPath(wstring(tmp), L"wl_uitest_" + NewId());
+    }
     if (!EnsureFolder(dataFolder)) {
         MessageBoxW(nullptr, L"تعذر إنشاء مجلد البيانات data بجوار البرنامج.\nتأكد أن المجلد قابل للكتابة.",
                     L"سجل الأعمال اليومية", MB_OK | MB_ICONERROR);
@@ -166,7 +177,18 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE hPrev, LPWSTR lpCmdLine, int nCmd
     }
 
     int rc = 0;
-    if (!windowShotPath.empty()) {
+    if (!uiTestPath.empty()) {
+        wstring report;
+        rc = RunUiSelfTests(report);
+        HANDLE h = CreateFileW(uiTestPath.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS,
+                               FILE_ATTRIBUTE_NORMAL, nullptr);
+        if (h != INVALID_HANDLE_VALUE) {
+            std::string utf = WToUtf8(report);
+            DWORD written = 0;
+            WriteFile(h, utf.data(), (DWORD)utf.size(), &written, nullptr);
+            CloseHandle(h);
+        }
+    } else if (!windowShotPath.empty()) {
         DWORD until = GetTickCount() + 700;
         MSG m;
         while (GetTickCount() < until) {

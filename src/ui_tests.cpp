@@ -1,0 +1,355 @@
+// UI level self tests. They drive the real screens: they click the tabs by
+// coordinate, open every dropdown through RunCommand, fill the work form and call
+// the same save path the «حفظ العمل» button calls, then read the database back.
+// They run inside the exe with --uitest so they use the real window, the real
+// controls and the real wiring - the layer where the date bug lived.
+#include "ui.h"
+#include <cstdio>
+
+namespace ui {
+
+namespace {
+
+int g_pass = 0;
+int g_fail = 0;
+int g_num = 0;
+wstring g_out;
+
+void Check(bool ok, const wstring& name, const wstring& detail = wstring()) {
+    g_num++;
+    wstring line = Fmt(L"%ls %02d | %ls", ok ? L"PASS" : L"FAIL", g_num, name.c_str());
+    if (!ok && !detail.empty()) line += L"   [" + detail + L"]";
+    g_out += line + L"\r\n";
+    if (ok) g_pass++; else g_fail++;
+}
+
+Button* FindButton(int id) {
+    App& a = A();
+    for (size_t i = 0; i < a.buttons.size(); i++) if (a.buttons[i].id == id) return &a.buttons[i];
+    return nullptr;
+}
+
+wstring LabelOf(int id) {
+    Button* b = FindButton(id);
+    return b ? b->label : wstring(L"<no button>");
+}
+
+void ClickCentre(const Rect& r) { OnClick(r.x + r.w / 2, r.y + r.h / 2, false); }
+
+// ---- 1) every date form is read the same way ----
+void TestDateParsing() {
+    struct Case { const wchar_t* text; const wchar_t* want; };
+    Case cases[] = {
+        { L"2026-12-22", L"2026-12-22" },
+        { L"22/12/2026", L"2026-12-22" },
+        { L"22-12-2026", L"2026-12-22" },
+        { L"5/12/2026", L"2026-12-05" },
+        { L" 2026-12-05 ", L"2026-12-05" },
+        { L"٢٢/١٢/٢٠٢٦", L"2026-12-22" },
+        { L"2026/12/22", L"2026-12-22" },
+    };
+    for (size_t i = 0; i < sizeof(cases) / sizeof(cases[0]); i++) {
+        wstring iso;
+        bool ok = ParseFlexibleDate(cases[i].text, iso);
+        Check(ok && iso == cases[i].want, L"قراءة التاريخ " + wstring(cases[i].text),
+              ok ? iso : wstring(L"مرفوض"));
+    }
+    wstring iso;
+    Check(!ParseFlexibleDate(L"31/02/2026", iso), L"رفض 31 فبراير");
+    Check(!ParseFlexibleDate(L"2026-13-01", iso), L"رفض الشهر 13");
+    Check(!ParseFlexibleDate(L"كلام", iso), L"رفض نص مش تاريخ");
+    Check(ParseFlexibleDate(L"29/02/2028", iso) && iso == L"2028-02-29", L"قبول 29 فبراير في سنة كبيسة");
+}
+
+// ---- 2) every tab: the click reaches the tab it was aimed at ----
+void TestTabs() {
+    static const wchar_t* names[SC_COUNT] = { L"لوحة اليوم", L"تسجيل عمل", L"سجل الأعمال",
+                                              L"تاريخ المعدة", L"الإعدادات", L"التقارير" };
+    for (int i = 0; i < SC_COUNT; i++) {
+        ComputeFrame();
+        Rect r = TabRect(i);
+        ClickCentre(r);
+        Check(A().screen == i, L"التاب «" + wstring(names[i]) + L"» بينفتح بالضغط عليه",
+              Fmt(L"screen=%d", A().screen));
+    }
+    // the six rectangles must not overlap and must sit inside the window
+    ComputeFrame();
+    bool inside = true, disjoint = true;
+    for (int i = 0; i < SC_COUNT; i++) {
+        Rect r = TabRect(i);
+        if (r.x < 0 || r.right() > A().width) inside = false;
+        for (int k = i + 1; k < SC_COUNT; k++) {
+            Rect o = TabRect(k);
+            if (r.x < o.right() && o.x < r.right()) disjoint = false;
+        }
+    }
+    Check(inside && disjoint, L"مستطيلات التابات جوّه النافذة ومش متداخلة");
+}
+
+// ---- 3) every dropdown: the choice shows on the field immediately ----
+void TestDropdowns() {
+    App& a = A();
+    if (a.equipment.empty()) {
+        wstring err, id;
+        bool created = false;
+        biz::EnsureEquipment(a.db, L"معدة اختبار", id, created, err);
+        LoadAllLists();
+    }
+
+    struct Case { int id; int screen; int pick; };
+    Case cases[] = {
+        { ID_NEW_SHIFT, SC_NEW, 1 },
+        { ID_NEW_STATUS, SC_NEW, 1 },
+        { ID_NEW_TYPE, SC_NEW, 2 },
+        { ID_NEW_EQUIP, SC_NEW, 0 },
+        { ID_LOG_EQUIP, SC_LOG, 1 },
+        { ID_LOG_TYPE, SC_LOG, 1 },
+        { ID_LOG_STATUS, SC_LOG, 1 },
+        { ID_LOG_EXEC, SC_LOG, 1 },
+        { ID_EQ_PICK, SC_EQUIPMENT, 0 },
+    };
+    for (size_t i = 0; i < sizeof(cases) / sizeof(cases[0]); i++) {
+        Navigate(cases[i].screen);
+        vector<wstring> items = DropdownItems(cases[i].id);
+        if ((int)items.size() <= cases[i].pick) {
+            Check(false, L"قائمة فاضية", Fmt(L"id=%d size=%d", cases[i].id, (int)items.size()));
+            continue;
+        }
+        SetTestDropdownIndex(cases[i].pick);
+        RunCommand(cases[i].id);
+        wstring want = items[cases[i].pick];
+        if (cases[i].id == ID_NEW_EQUIP || cases[i].id == ID_EQ_PICK) {
+            want = (cases[i].id == ID_NEW_EQUIP) ? a.equipment[cases[i].pick].name
+                                                 : a.equipment[cases[i].pick].code + L" — " +
+                                                       a.equipment[cases[i].pick].name;
+        }
+        wstring got = LabelOf(cases[i].id);
+        Check(got == want, L"اختيار القائمة بينعرض على الزر فورًا",
+              Fmt(L"id=%d got=%ls want=%ls", cases[i].id, got.c_str(), want.c_str()));
+    }
+    // the log filters really filter
+    Navigate(SC_LOG);
+    SetTestDropdownIndex(1);
+    RunCommand(ID_LOG_STATUS);
+    Check(!a.logStatus.empty(), L"فلتر الحالة اتطبق على السجل", a.logStatus);
+    SetTestDropdownIndex(0);
+    RunCommand(ID_LOG_STATUS);
+    Check(a.logStatus.empty() && LabelOf(ID_LOG_STATUS) == L"كل الحالات",
+          L"رجوع فلتر الحالة لـ«كل الحالات»", LabelOf(ID_LOG_STATUS));
+}
+
+// ---- 4) the save path: the typed date and description reach the database ----
+void TestSavePath() {
+    App& a = A();
+    wstring err, eqId;
+    bool created = false;
+    if (!biz::EnsureEquipment(a.db, L"محول اختبار الحفظ", eqId, created, err)) {
+        Check(false, L"تجهيز معدة للاختبار", err);
+        return;
+    }
+    LoadAllLists();
+    Navigate(SC_NEW);
+    a.formId.clear();
+    a.formNumber.clear();
+    a.formDate = L"2026-12-05";
+    a.formShift = a.shifts.empty() ? wstring(L"صباحية A") : a.shifts[0];
+    a.formStatus = kStatusDone;
+    a.formType = kTypePreventive;
+    a.formEquipmentId = eqId;
+    a.formHours = L"3";
+    a.formStop.clear();
+    a.formExecutors.clear();
+    a.formPhotos.clear();
+    LayoutScreen(SC_NEW);
+    SetFieldValue(ID_NEW_HOURS, a.formHours);
+    SetFieldValue(ID_NEW_DESC, L"وصف مكتوب في الاختبار على كذا كلمة");
+    SetFieldValue(ID_NEW_STOP, L"");
+    SetTestMode(true);
+    RunCommand(ID_NEW_SAVE);
+    SetTestMode(false);
+
+    vector<WorkOrder> rows;
+    if (!a.db.LoadOrders(L"2026-12-05", L"2026-12-05", L"", L"", L"", L"", L"", false, rows, err)) {
+        Check(false, L"قراءة الأعمال بعد الحفظ", err);
+        return;
+    }
+    Check(rows.size() == 1, L"عمل واحد اتحفظ في التاريخ المكتوب (مش تاريخ النهاردة)",
+          Fmt(L"rows=%d", (int)rows.size()));
+    if (!rows.empty()) {
+        Check(rows[0].date == L"2026-12-05", L"التاريخ المحفوظ هو 2026-12-05", rows[0].date);
+        Check(rows[0].description == L"وصف مكتوب في الاختبار على كذا كلمة",
+              L"الوصف المحفوظ هو اللي اتكتب", rows[0].description);
+        Check(rows[0].equipmentId == eqId, L"المعدة المحفوظة صح");
+        Check(rows[0].workType == kTypePreventive, L"نوع العمل المحفوظ صح", rows[0].workType);
+        Check(rows[0].shift == a.formShift, L"الوردية المحفوظة صح", rows[0].shift);
+    }
+}
+
+// ---- 5) settings: a row is selected, and edit/delete act on it ----
+void TestSettings() {
+    App& a = A();
+    Navigate(SC_SETTINGS);
+    LoadSettings();
+    LayoutScreen(SC_SETTINGS);
+
+    // equipment row
+    if (a.equipment.size() >= 2) {
+        Rect cell = a.setEqTable.CellRect(1, 1);
+        ClickCentre(cell);
+        Check(a.setEqTable.sel == 1, L"اختيار صف معدة بالماوس", Fmt(L"sel=%d", a.setEqTable.sel));
+        Check(a.setExecTable.sel == -1 && a.setShiftTable.sel == -1,
+              L"الاختيار في جدول واحد بس");
+    }
+    // executors row + rename
+    if (a.executors.empty()) {
+        Executor e;
+        e.name = L"منفذ اختبار";
+        wstring err;
+        a.db.InsertExecutor(e, err);
+        LoadSettings();
+        LayoutScreen(SC_SETTINGS);
+    }
+    if (!a.executors.empty()) {
+        Rect cell = a.setExecTable.CellRect(0, 0);
+        ClickCentre(cell);
+        Check(a.setExecTable.sel == 0, L"اختيار صف منفذ بالماوس", Fmt(L"sel=%d", a.setExecTable.sel));
+        wstring oldName = a.executors[0].name;
+        SetTestInput(L"منفذ بعد التعديل");
+        SetTestMode(true);
+        RunCommand(ID_SET_EXEC_EDIT);
+        SetTestMode(false);
+        LoadSettings();
+        bool renamed = false;
+        for (size_t i = 0; i < a.executors.size(); i++) {
+            if (a.executors[i].name == L"منفذ بعد التعديل") renamed = true;
+        }
+        Check(renamed, L"تعديل اسم المنفذ من الصف المختار", oldName);
+    }
+    // shift rename must move the saved orders with it
+    if (!a.shifts.empty()) {
+        wstring oldShift = a.shifts[0];
+        // put one order on that shift
+        biz::OrderInput in;
+        in.date = L"2026-12-06";
+        in.shift = oldShift;
+        in.status = kStatusDone;
+        in.equipmentId = a.equipment.empty() ? wstring() : a.equipment[0].id;
+        in.workType = kTypePreventive;
+        in.description = L"عمل على وردية هتتغير";
+        in.hours = 1;
+        wstring serr, smsg;
+        biz::SaveOrder(a.db, in, serr, smsg);
+
+        LayoutScreen(SC_SETTINGS);
+        Rect cell = a.setShiftTable.CellRect(0, 0);
+        ClickCentre(cell);
+        Check(a.setShiftTable.sel == 0, L"اختيار صف وردية بالماوس", Fmt(L"sel=%d", a.setShiftTable.sel));
+        SetTestInput(L"وردية بعد التعديل");
+        SetTestMode(true);
+        RunCommand(ID_SET_SHIFT_EDIT);
+        SetTestMode(false);
+        LoadSettings();
+        bool shiftRenamed = false;
+        for (size_t i = 0; i < a.shifts.size(); i++) {
+            if (a.shifts[i] == L"وردية بعد التعديل") shiftRenamed = true;
+        }
+        Check(shiftRenamed, L"تعديل اسم الوردية", oldShift);
+        vector<WorkOrder> rows;
+        wstring err;
+        a.db.LoadOrders(L"2026-12-06", L"2026-12-06", L"", L"", L"", L"", L"", false, rows, err);
+        Check(rows.size() == 1 && rows[0].shift == L"وردية بعد التعديل",
+              L"الأعمال القديمة اتحدّثت مع اسم الوردية",
+              rows.empty() ? wstring(L"no row") : rows[0].shift);
+    }
+    // delete with nothing selected says so instead of deleting the first row
+    int before = (int)a.equipment.size();
+    a.setEqTable.sel = -1;
+    SetTestMode(true);
+    a.testLastMessage.clear();
+    RunCommand(ID_SET_EQ_DEL);
+    wstring msg = a.testLastMessage;
+    SetTestMode(false);
+    LoadSettings();
+    Check((int)a.equipment.size() == before && msg.find(L"اختر صف") != wstring::npos,
+          L"«حذف» من غير اختيار بيطلب اختيار صف", msg);
+
+    // adding through the buttons really adds
+    int shiftsBefore = (int)a.shifts.size();
+    SetTestInput(L"وردية من الاختبار");
+    SetTestMode(true);
+    RunCommand(ID_SET_SHIFT_ADD);
+    SetTestMode(false);
+    LoadSettings();
+    Check((int)a.shifts.size() == shiftsBefore + 1, L"زر إضافة وردية بيضيف فعلاً",
+          Fmt(L"before=%d after=%d", shiftsBefore, (int)a.shifts.size()));
+    SetTestInput(L"");
+}
+
+// ---- 6) every button on every screen runs without breaking the screen ----
+void TestAllButtons() {
+    App& a = A();
+    SetTestMode(true);
+    int total = 0;
+    bool ok = true;
+    wstring bad;
+    for (int scr = 0; scr < SC_COUNT; scr++) {
+        Navigate(scr);
+        vector<int> ids;
+        for (size_t i = 0; i < a.buttons.size(); i++) ids.push_back(a.buttons[i].id);
+        for (size_t i = 0; i < ids.size(); i++) {
+            if (ids[i] == ID_SET_RESTORE || ids[i] == ID_NEW_SAVE) continue;   // covered above
+            total++;
+            RunCommand(ids[i]);
+            if (a.screen < 0 || a.screen >= SC_COUNT) {
+                ok = false;
+                bad += Fmt(L"%d ", ids[i]);
+            }
+            if (a.screen != scr) Navigate(scr);
+        }
+    }
+    SetTestMode(false);
+    Check(ok && total > 25, L"كل أزرار الشاشات اشتغلت من غير ما الشاشة تتكسر",
+          Fmt(L"count=%d bad=%ls", total, bad.c_str()));
+}
+
+// ---- 7) a log row opens the work card ----
+void TestLogRow() {
+    App& a = A();
+    Navigate(SC_LOG);
+    a.logFrom = L"2026-01-01";
+    a.logTo = L"2026-12-31";
+    LoadLog();
+    LayoutScreen(SC_LOG);
+    if (a.logRows.empty()) {
+        Check(false, L"فيه أعمال في السجل للاختبار");
+        return;
+    }
+    Rect cell = a.table.CellRect(0, 1);
+    ClickCentre(cell);
+    Check(a.logSel == 0, L"اختيار صف في السجل بيفتح تفاصيل العمل", Fmt(L"sel=%d", a.logSel));
+}
+
+}  // namespace
+
+int RunUiSelfTests(wstring& out) {
+    App& a = A();
+    g_pass = 0; g_fail = 0; g_num = 0; g_out.clear();
+    a.setEqTable.sel = -1;
+    a.setExecTable.sel = -1;
+    a.setShiftTable.sel = -1;
+    LoadAllLists();
+    TestDateParsing();
+    TestTabs();
+    TestDropdowns();
+    TestSavePath();
+    TestSettings();
+    TestLogRow();
+    TestAllButtons();
+    out = g_out;
+    out += L"===========================================================\r\n";
+    out += Fmt(L"passed: %d   failed: %d   total: %d\r\n", g_pass, g_fail, g_num);
+    out += g_fail == 0 ? L"ALL UI TESTS PASSED\r\n" : L"UI TESTS FAILED\r\n";
+    return g_fail == 0 ? 0 : 1;
+}
+
+}  // namespace ui
