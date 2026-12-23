@@ -116,6 +116,9 @@ tbody tr:hover{background:#FAFBFD}
 #saveErr{display:none;align-items:flex-start;gap:8px;flex-wrap:wrap;background:var(--redBg);border-bottom:1px solid var(--redBd);color:#7F1D1D;padding:10px 12px;font-size:13px;line-height:1.55}
 #saveErr.warn-soft{background:var(--amberBg);border-bottom-color:var(--amberBd);color:#7C2D12}
 #saveErr .se-body{flex:1 1 200px}
+#demoBar{display:none;align-items:center;gap:8px;flex-wrap:wrap;background:var(--blueBg);border-bottom:1px solid var(--blueBd);color:#1E3A8A;padding:8px 12px;font-size:12.5px;line-height:1.5}
+#demoBar a{color:var(--blue);font-weight:700;text-decoration:none;border-bottom:1px solid currentColor}
+#demoBar .grow2{flex:1 1 200px}
 #saveErr b{font-weight:800}
 /* note banner */
 .banner{display:flex;gap:10px;align-items:flex-start;border-radius:12px;padding:11px 12px;font-size:13px;margin-bottom:11px;border:1px solid}
@@ -191,6 +194,7 @@ tbody tr:hover{background:#FAFBFD}
   </header>
   <nav class="tabs" id="tabs"></nav>
   <div id="saveErr"></div>
+  <div id="demoBar"></div>
   <main id="main"></main>
 </div>
 <div id="modalRoot"></div>
@@ -198,7 +202,10 @@ tbody tr:hover{background:#FAFBFD}
 <div class="toast" id="toast"></div>
 <script>
 /* ===================== state ===================== */
-const LS_KEY = 'worklog_web_v1';
+const LS_KEY = 'worklog_web_v1';          // the real data of this browser
+const LS_DEMO = 'worklog_web_demo_v1';    // the ?demo=1 preview, always separate
+let STORE_KEY = LS_KEY;                   // chosen in boot()
+let DEMO_MODE = false;
 const STATION = 'محطة أبوقير الجديدة · إدارة GIS';
 const APP_TITLE = 'سجل الأعمال اليومية';
 const DAYS = ['الأحد','الاثنين','الثلاثاء','الأربعاء','الخميس','الجمعة','السبت'];
@@ -281,6 +288,32 @@ function payloadBytes(obj){ try { return JSON.stringify(obj).length * 2; } catch
 function fmtKB(b){ return (b / 1024).toFixed(b > 1024 * 500 ? 0 : 1) + ' كيلوبايت'; }
 function usageNow(){ const used = payloadBytes(DB); return { used, limit: QUOTA_BYTES, pct: used / QUOTA_BYTES }; }
 
+let PENDING = null;   // the work that failed to save, kept for the recovery file
+let STALE = false;    // another tab wrote to storage: this tab must not save over it
+
+function showStaleBanner(){
+  showBanner('<b>البيانات اتغيرت من تاب تاني</b> — لازم تحدّث الأول قبل أي حفظ، عشان ما تضيعش شغل التاب التاني. '
+    + 'الشغل اللي كتبته هنا هيفضل في الفورم.', true);
+  const el = document.getElementById('saveErr');
+  if (!el) return;
+  const exp = el.querySelector('[data-export]');
+  if (exp) exp.outerHTML = '<button class="btn sm" data-refresh="1">حدّث البيانات</button>';
+}
+function reconcileNow(){
+  const snapshot = (state.screen === 'new') ? readForm() : null;
+  DB = loadDB();
+  STALE = false;
+  hideBanner();
+  render();
+  if (snapshot) { fillForm(snapshot); toast('اتحدثت البيانات، والشغل اللي كتبته لسه في الفورم'); }
+  else toast('اتحدثت البيانات');
+}
+
+function recoveryPayload(){
+  const out = JSON.parse(JSON.stringify(DB));
+  if (PENDING) out.pending = PENDING;
+  return JSON.stringify(out, null, 2);
+}
 function saveErrText(res){
   if (res.reason === 'quota') return 'المساحة المتاحة في المتصفح امتلأت، والعمل مش اتحفظ على الجهاز. صدّر نسخة JSON دلوقتي، وبعدها امسح صور قديمة أو أعمال مش محتاجها، وجرّب تحفظ تاني.';
   if (res.reason === 'blocked') return 'المتصفح مش سامح بالحفظ على الجهاز (وضع خاص أو فتح الملف مباشرة)، والعمل في الذاكرة بس وهيتشال أول ما تقفل الصفحة. صدّر نسخة JSON دلوقتي.';
@@ -296,7 +329,8 @@ function showBanner(html, soft){
   el.style.display = 'flex';
 }
 function showSaveError(res){
-  showBanner('<b>مش اتحفظ</b> — ' + esc(saveErrText(res)), false);
+  showBanner('<b>مش اتحفظ</b> — ' + esc(saveErrText(res))
+    + (PENDING ? '<br>ملف التصدير بيلقط كمان العمل اللي كنت بتكتبه (استرجاع)، مش المحفوظ بس.' : ''), false);
 }
 function hideBanner(){ const el = document.getElementById('saveErr'); if (el) el.style.display = 'none'; }
 function maybeWarnQuota(){
@@ -309,7 +343,7 @@ function maybeWarnQuota(){
 
 function loadDB(){
   try {
-    const raw = lsGet(LS_KEY);
+    const raw = lsGet(STORE_KEY);
     if (raw) {
       const d = JSON.parse(raw);
       if (d && Array.isArray(d.equipment) && Array.isArray(d.orders)) return normalize(d);
@@ -335,14 +369,14 @@ function normalize(d){
   return d;
 }
 function saveDB(){
-  const res = lsWrite(LS_KEY, JSON.stringify(DB));
+  const res = lsWrite(STORE_KEY, JSON.stringify(DB));
   LAST_SAVE = Object.assign({ at: Date.now() }, res);
   if (res.ok) { hideBanner(); maybeWarnQuota(); } else { showSaveError(res); }
   return res;
 }
 /* persist a candidate state without touching DB (used by import) */
 function tryPersist(obj){
-  const res = lsWrite(LS_KEY, JSON.stringify(obj));
+  const res = lsWrite(STORE_KEY, JSON.stringify(obj));
   LAST_SAVE = Object.assign({ at: Date.now() }, res);
   if (res.ok) { hideBanner(); maybeWarnQuota(); } else { showSaveError(res); }
   return res;
@@ -547,6 +581,29 @@ function screenForm(){
   h += '</div>';
   return h;
 }
+function fillForm(d){
+  if (!d) return;
+  const set = (id, v) => { const e = document.getElementById(id); if (e && v != null) e.value = v; };
+  set('fShift', d.shift); set('fEq', d.equipmentId); set('fDesc', d.description);
+  set('fHours', d.hoursRaw != null ? d.hoursRaw : d.hours); set('fStop', d.stopReason);
+  document.querySelectorAll('#fStatus .chip').forEach(c => c.classList.toggle('on', c.dataset.status === d.status));
+  document.querySelectorAll('#fType .chip').forEach(c => c.classList.toggle('on', c.dataset.type === d.workType));
+  document.querySelectorAll('#fExec .chip').forEach(c => c.classList.toggle('on', (d.executorIds || []).indexOf(c.dataset.exec) >= 0));
+  const w = document.getElementById('stopWrap'); if (w) w.style.display = d.status === 'متوقف' ? 'block' : 'none';
+  const btn = document.getElementById('fDateBtn'); if (btn) btn.textContent = longDate(d.date);
+  const hd = document.getElementById('hdrDate'); if (hd) hd.textContent = longDate(d.date);
+}
+function openPending(){
+  const p = PENDING;
+  state.screen = 'new';
+  state.formDate = p.data.date || todayIso();
+  state.editingId = (p.mode === 'edit' && DB.orders.some(o => o.id === p.id)) ? p.id : null;
+  state.formExec = (p.data.executorIds || []).slice();
+  state.formPhotos = (p.data.photos || []).slice();
+  render();
+  fillForm(p.data);
+  toast('العمل اللي ما اتحفظش رجع في الفورم — راجعه واحفظه تاني');
+}
 function readForm(){
   const status = (document.querySelector('#fStatus .chip.on')||{}).dataset;
   const type = (document.querySelector('#fType .chip.on')||{}).dataset;
@@ -580,6 +637,7 @@ function saveForm(){
   const f = readForm();
   const msg = validateForm(f);
   const errBox = document.getElementById('fErr');
+  if (STALE) { showStaleBanner(); toast('حدّث البيانات الأول قبل الحفظ', 'err'); return; }
   if (!errBox) return;                       // the form already closed (a double click) — nothing to save here
   if (msg) { errBox.style.display='block'; errBox.textContent = msg; window.scrollTo(0,0); return; }
   const hrs = Number(f.hoursRaw);
@@ -600,11 +658,14 @@ function saveForm(){
     });
     const res = saveDB();
     if (!res.ok) {
+      PENDING = { mode: 'edit', id: ed.id, number: ed.number, data: JSON.parse(JSON.stringify(f)) };
       Object.assign(ed, beforeEdit);          // keep memory equal to what is really stored
+      showSaveError(res);                     // re-draw the banner now that the pending work is known
       errBox.style.display = 'block'; errBox.textContent = saveErrText(res);
       window.scrollTo(0, 0);
       return;                                  // stay on the form, everything typed stays
     }
+    PENDING = null;
     toast('تم حفظ التعديل');
     state.screen='log'; state.editingId=null; render(); return;
   }
@@ -622,14 +683,17 @@ function saveForm(){
   DB.orders.push(fresh);
   const res = saveDB();
   if (!res.ok) {
+    PENDING = { mode: 'new', data: JSON.parse(JSON.stringify(f)) };
     // not stored: take it back out so a retry cannot duplicate it, and stay on the form
     DB.orders = DB.orders.filter(o => o.id !== fresh.id);
     DB.seq = seqBefore;
     if (noteBefore) DB.dayNotes[f.date] = noteBefore;
+    showSaveError(res);                       // re-draw the banner now that the pending work is known
     errBox.style.display = 'block'; errBox.textContent = saveErrText(res);
     window.scrollTo(0, 0);
     return;
   }
+  PENDING = null;
   toast('تم حفظ العمل '+num);
   state.screen='home'; state.homeDate=f.date; state.editingId=null; state.formExec=[]; state.formPhotos=[]; render();
 }
@@ -1091,10 +1155,14 @@ function bindScreen(){
         const d = JSON.parse(String(r.result));
         if (!d || !Array.isArray(d.orders) || !Array.isArray(d.equipment)) throw new Error('bad');
         if (!confirm('استيراد النسخة دي؟ هيستبدل البيانات الحالية ('+liveOrders().length+' عمل).')) return;
+        const pend = d.pending || null;
         const cand = normalize(d);
+        delete cand.pending;
         const res = tryPersist(cand);
         if (!res.ok) { toast('الاستيراد مش اتحفظ على الجهاز — شوف التحذير فوق', 'err'); return; }
-        DB = cand; toast('تم استيراد النسخة'); render();
+        DB = cand;
+        if (pend && pend.data) { PENDING = pend; openPending(); return; }
+        toast('تم استيراد النسخة'); render();
       } catch(e) { alert('الملف مش نسخة صحيحة من البرنامج.'); }
     };
     r.readAsText(file);
@@ -1103,7 +1171,7 @@ function bindScreen(){
     if (!confirm('مسح كل البيانات من المتصفح؟ (اعمل تصدير الأول)')) return;
     if (!confirm('تأكيد أخير: مسح كل الأعمال والمعدات المضافة؟')) return;
     const prev = DB;
-    lsDel(LS_KEY); DB = freshDB();
+    lsDel(STORE_KEY); DB = freshDB();
     if (!saveOrWarn('تم المسح')) DB = prev;
     render();
   });
@@ -1178,28 +1246,83 @@ function wireBanner(){
   const el = document.getElementById('saveErr');
   if (!el) return;
   el.addEventListener('click', e => {
-    if (e.target.closest('[data-export]')) download('worklog-backup-'+todayIso()+'.json', JSON.stringify(DB, null, 2), 'application/json');
+    if (e.target.closest('[data-export]')) {
+      const name = PENDING ? 'worklog-recovery-' + todayIso() + '.json' : 'worklog-backup-' + todayIso() + '.json';
+      download(name, recoveryPayload(), 'application/json');
+    }
+    if (e.target.closest('[data-refresh]')) { reconcileNow(); return; }
     if (e.target.closest('[data-dismiss]')) hideBanner();
   });
 }
+const DEMO_SIGS = [
+  'تغيير زيت وفحص مستوى العزل للمحول الرئيسى للوحدة 6',
+  'اختبار دوري لمحول الربط 1 — النتائج مطابقة',
+  'ارتفاع حرارة في وصلة دائرة كفر الزيات 1',
+  'فحص ميكانيكي لقاطع GCB 6 بعد التشغيل',
+  'تعديل مسار كابلات التحكم في المحول المساعد للوحدة 6',
+  'صيانة وقائية لمحول الربط 2 — تنظيف وربط الأطراف',
+  'فحص بصري لقاطع GCB 7 بعد أعمال الصيانة'
+];
+function demoOrdersIn(db){
+  return (db.orders || []).filter(o => !o.deleted && DEMO_SIGS.indexOf(o.description) >= 0);
+}
+function showDemoBar(html){
+  const el = document.getElementById('demoBar');
+  if (!el) return;
+  el.innerHTML = html;
+  el.style.display = 'flex';
+  const b = el.querySelector('[data-clear-demo]');
+  if (b) b.addEventListener('click', () => {
+    if (!confirm('مسح الأعمال التجريبية بس؟ باقي بياناتك هتفضل زي ما هي.')) return;
+    const gone = demoOrdersIn(DB).map(o => o.id);
+    DB.orders = DB.orders.filter(o => gone.indexOf(o.id) < 0);
+    Object.keys(DB.dayNotes || {}).forEach(k => { if (!DB.orders.some(o => o.date === k)) delete DB.dayNotes[k]; });
+    if (saveOrWarn('اتمسحت الأعمال التجريبية')) { el.style.display = 'none'; render(); }
+  });
+}
+function checkDemoLeftovers(){
+  const demo = demoOrdersIn(DB);
+  if (!demo.length) return;
+  const live = DB.orders.filter(o => !o.deleted).length;
+  if (live === demo.length) {
+    showDemoBar('<div class="grow2">البيانات اللي ظاهرة دي بيانات العرض التجريبية ('
+      + demo.length + ' أعمال)، مش شغلك الحقيقي.</div>'
+      + '<button class="btn sm" data-clear-demo="1">امسح البيانات التجريبية</button>');
+  } else {
+    showDemoBar('<div class="grow2">في ' + demo.length + ' أعمال تجريبية من العرض مختلطة ببياناتك. '
+      + 'راجعها في «سجل الأعمال» وامسحها بنفسك — مفيش حاجة اتمسحت تلقائيًا.</div>');
+  }
+}
+
 function boot(){
   wireBanner();
+  DEMO_MODE = new URLSearchParams(location.search).get('demo') === '1';
+  STORE_KEY = DEMO_MODE ? LS_DEMO : LS_KEY;
   DB = loadDB();
   // A second tab writing to the same storage must not silently overwrite what this
   // tab already has in memory: pick the new data up instead of clobbering it later.
   window.addEventListener('storage', (e)=>{
-    if (!e || e.key !== LS_KEY) return;
+    if (!e || e.key !== STORE_KEY) return;
     const modal = document.getElementById('modalRoot');
     if (state.screen === 'new' || (modal && modal.children.length)) {
-      toast('البيانات اتغيرت من تاب تاني — حدّث الصفحة قبل الحفظ', 'err');
+      STALE = true;
+      showStaleBanner();
+      toast('البيانات اتغيرت من تاب تاني — حدّث قبل الحفظ', 'err');
       return;
     }
     DB = loadDB(); render(); toast('تم تحديث البيانات من تاب تاني');
   });
-  if (new URLSearchParams(location.search).get('demo') === '1') seedDemo();
+  if (DEMO_MODE) seedDemo();
   const hash = (location.hash||'').replace(/^#\/?/, '');
   if (TABS.some(t=>t[0]===hash)) state.screen = hash;
   render();
+  if (DEMO_MODE) {
+    const clean = location.pathname + (location.hash || '');
+    showDemoBar('<div class="grow2">وضع العرض: بيانات تجريبية في مكان منفصل تمامًا — مش بتلمس بياناتك الحقيقية.</div>'
+      + '<a href="' + clean + '">افتح النسخة العادية</a>');
+  } else {
+    checkDemoLeftovers();
+  }
   if (!STORAGE_OK) showSaveError({ reason: 'blocked' });
   else maybeWarnQuota();
 }
