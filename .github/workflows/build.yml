@@ -160,6 +160,21 @@ jobs:
           Write-Host ("  shots: " + $shots.Count)
           if ($shots.Count -lt 6) { throw 'not all six screens were rendered' }
 
+      - name: Dialog shots (لا يوجد أعمال، إضافة معدة، إدخال، تقويم، تفاصيل)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $dir = "dist\native\screens\dialogs"
+          New-Item -ItemType Directory -Force -Path $dir | Out-Null
+          $p = Start-Process -FilePath 'dist\native\WorkLog.exe' -ArgumentList '--dialogshots',$dir -PassThru
+          if (-not $p.WaitForExit(120000)) {
+            Stop-Process -Id $p.Id -Force
+            throw 'the dialog screenshot run did not finish'
+          }
+          $shots = Get-ChildItem $dir -Filter *.png -ErrorAction SilentlyContinue
+          $shots | ForEach-Object { Write-Host ("  " + $_.Name + " " + $_.Length) }
+          if ($shots.Count -lt 5) { throw 'not all dialog screenshots were produced' }
+
       - name: Commit exe + screenshots to dist/native
         shell: pwsh
         run: |

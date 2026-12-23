@@ -123,8 +123,10 @@ void ShowDropdown(const Rect& anchor, const vector<wstring>& items, int current,
 
     POINT pt;
     GetCursorPos(&pt);
-    int w = anchor.w > 0 ? anchor.w : S(220);
-    int h = (int)items.size() * g_drop.rowH + S(2);
+    int clientW = anchor.w > 0 ? anchor.w : S(220);
+    int clientH = (int)items.size() * g_drop.rowH + S(2);
+    int w = 0, h = 0;
+    DialogSizeForClient(WS_POPUP | WS_BORDER, WS_EX_TOPMOST | WS_EX_TOOLWINDOW, clientW, clientH, w, h);
     int x = pt.x - w;
     int y = pt.y;
     RECT wa;
@@ -175,22 +177,52 @@ bool g_formClassReady = false;
 
 int FormFieldH() { return S(66); }
 
+// CreateWindowExW takes the size of the whole window, caption and border included,
+// while every layout below works in client coordinates. Before, the client size was
+// handed to CreateWindowExW directly, so every dialog came out ~35px short: the last
+// field was covered by the buttons. This converts one into the other.
+static void SizeForClientImpl(DWORD style, DWORD exStyle, int clientW, int clientH, int& winW, int& winH) {
+    RECT r;
+    r.left = 0; r.top = 0; r.right = clientW; r.bottom = clientH;
+    AdjustWindowRectEx(&r, style, FALSE, exStyle);
+    winW = r.right - r.left;
+    winH = r.bottom - r.top;
+}
+
+// The whole dialog layout as arithmetic, so the buttons can never land on the last
+// field again (and a test can check it without opening a window).
+static void FormRectsImpl(int fieldCount, int clientW, int clientH, vector<Rect>& boxes,
+                          Rect& okRect, Rect& cancelRect) {
+    boxes.clear();
+    int pad = S(22);
+    int y = S(20);
+    for (int i = 0; i < fieldCount; i++) {
+        boxes.push_back(Rect(pad, y + S(22), clientW - pad * 2, S(34)));
+        y += FormFieldH();
+    }
+    int by = clientH - S(60);
+    okRect = Rect(pad, by, (clientW - pad * 2 - S(12)) / 2, S(38));
+    cancelRect = Rect(pad + okRect.w + S(12), by, okRect.w, S(38));
+}
+
 void FormLayout(HWND hwnd) {
     RECT rc;
     GetClientRect(hwnd, &rc);
     int pad = S(22);
-    int y = S(18);
+    int y = S(20);
+    vector<Rect> boxes;
+    Rect okR, cancelR;
+    FormRectsImpl((int)g_form.fields->size(), rc.right, rc.bottom, boxes, okR, cancelR);
     for (size_t i = 0; i < g_form.fields->size(); i++) {
         FormField& f = (*g_form.fields)[i];
         f.labelRect = Rect(pad, y, rc.right - pad * 2, S(20));
-        f.boxRect = Rect(pad, y + S(22), rc.right - pad * 2, S(34));
+        if (i < boxes.size()) f.boxRect = boxes[i];
         if (f.hwnd) MoveWindow(f.hwnd, f.boxRect.x + S(8), f.boxRect.y + S(6),
                                f.boxRect.w - S(16), f.boxRect.h - S(12), TRUE);
         y += FormFieldH();
     }
-    int by = rc.bottom - S(58);
-    g_form.okRect = Rect(pad, by, (rc.right - pad * 2 - S(12)) / 2, S(38));
-    g_form.cancelRect = Rect(pad + g_form.okRect.w + S(12), by, g_form.okRect.w, S(38));
+    g_form.okRect = okR;
+    g_form.cancelRect = cancelR;
 }
 
 void FormPaint(HWND hwnd) {
@@ -299,6 +331,16 @@ LRESULT CALLBACK FormProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
 
 }  // namespace
 
+// public wrappers: the self test checks the same arithmetic
+void DialogSizeForClient(DWORD style, DWORD exStyle, int clientW, int clientH, int& winW, int& winH) {
+    SizeForClientImpl(style, exStyle, clientW, clientH, winW, winH);
+}
+
+void ComputeFormRects(int fieldCount, int clientW, int clientH, vector<Rect>& boxes,
+                      Rect& okRect, Rect& cancelRect) {
+    FormRectsImpl(fieldCount, clientW, clientH, boxes, okRect, cancelRect);
+}
+
 bool ShowFormDialog(HWND parent, const wstring& title, vector<FormField>& fields, wstring& errMsg) {
     (void)errMsg;
     if (A().testMode) return false;
@@ -318,8 +360,11 @@ bool ShowFormDialog(HWND parent, const wstring& title, vector<FormField>& fields
     g_form.fields = &fields;
     g_form.ok = false;
     g_form.hoverBtn = 0;
-    int w = S(470);
-    int h = S(18) + (int)fields.size() * FormFieldH() + S(70);
+    int clientW = S(470);
+    // room for every field, then the button row, then a bottom margin
+    int clientH = S(20) + (int)fields.size() * FormFieldH() + S(60) + S(14);
+    int w = 0, h = 0;
+    SizeForClientImpl(WS_POPUP | WS_CAPTION | WS_SYSMENU, 0, clientW, clientH, w, h);
     RECT pr;
     GetWindowRect(parent, &pr);
     int x = pr.left + ((pr.right - pr.left) - w) / 2;
@@ -338,7 +383,8 @@ bool ShowFormDialog(HWND parent, const wstring& title, vector<FormField>& fields
                                  WS_CHILD | WS_VISIBLE | ES_AUTOHSCROLL | ES_RIGHT,
                                  0, 0, 10, 10, hwnd, (HMENU)(INT_PTR)(100 + i), a.inst, nullptr);
         if (h) {
-            SendMessageW(h, WM_SETFONT, (WPARAM)GetStockObject(DEFAULT_GUI_FONT), TRUE);
+            HFONT uf = GetUiFont();
+            SendMessageW(h, WM_SETFONT, (WPARAM)(uf ? uf : GetStockObject(DEFAULT_GUI_FONT)), TRUE);
             f.hwnd = h;
         }
     }
@@ -346,6 +392,15 @@ bool ShowFormDialog(HWND parent, const wstring& title, vector<FormField>& fields
     EnableWindow(parent, FALSE);
     ShowWindow(hwnd, SW_SHOW);
     SetForegroundWindow(hwnd);
+    if (!a.dialogShot.empty()) {
+        wstring path = a.dialogShot;
+        a.dialogShot.clear();
+        PumpFor(350);
+        CaptureWindowTo(hwnd, path);
+        DestroyWindow(hwnd);
+        EnableWindow(parent, TRUE);
+        return false;
+    }
     MSG msg;
     while (IsWindow(hwnd) && GetMessageW(&msg, nullptr, 0, 0)) {
         TranslateMessage(&msg);
@@ -626,7 +681,9 @@ bool ShowDatePicker(HWND parent, const wstring& currentIso, wstring& outIso) {
     g_dp.done = false;
     g_dp.ok = false;
 
-    int w = S(380), h = S(440);
+    int w = 0, h = 0;
+    DialogSizeForClient(WS_POPUP | WS_CAPTION | WS_SYSMENU, WS_EX_DLGMODALFRAME | WS_EX_TOPMOST,
+                        S(380), S(440), w, h);
     int sw = GetSystemMetrics(SM_CXSCREEN), sh = GetSystemMetrics(SM_CYSCREEN);
     int x = (sw - w) / 2, y = (sh - h) / 2;
     g_dp.hwnd = CreateWindowExW(WS_EX_DLGMODALFRAME | WS_EX_TOPMOST, L"WorkLogDatePick", L"اختيار التاريخ",
@@ -637,6 +694,14 @@ bool ShowDatePicker(HWND parent, const wstring& currentIso, wstring& outIso) {
     ShowWindow(g_dp.hwnd, SW_SHOW);
     SetForegroundWindow(g_dp.hwnd);
     SetFocus(g_dp.hwnd);
+    if (!a.dialogShot.empty()) {
+        wstring path = a.dialogShot;
+        a.dialogShot.clear();
+        PumpFor(350);
+        CaptureWindowTo(g_dp.hwnd, path);
+        DestroyWindow(g_dp.hwnd);
+        return false;
+    }
     MSG msg;
     while (IsWindow(g_dp.hwnd) && GetMessageW(&msg, nullptr, 0, 0)) {
         TranslateMessage(&msg);
@@ -791,7 +856,9 @@ void ShowOrderDetails(HWND parent, const WorkOrder& o, bool& editRequested) {
             }
         }
     }
-    int w = S(640), h = S(560);
+    int w = 0, h = 0;
+    DialogSizeForClient(WS_POPUP | WS_CAPTION | WS_SYSMENU, WS_EX_DLGMODALFRAME,
+                        S(640), S(560), w, h);
     int sw = GetSystemMetrics(SM_CXSCREEN), sh = GetSystemMetrics(SM_CYSCREEN);
     if (w > sw - S(40)) w = sw - S(40);
     if (h > sh - S(60)) h = sh - S(60);
@@ -802,6 +869,15 @@ void ShowOrderDetails(HWND parent, const WorkOrder& o, bool& editRequested) {
     DetLayout(g_det.hwnd);
     ShowWindow(g_det.hwnd, SW_SHOW);
     SetForegroundWindow(g_det.hwnd);
+    if (!a.dialogShot.empty()) {
+        wstring path = a.dialogShot;
+        a.dialogShot.clear();
+        PumpFor(350);
+        CaptureWindowTo(g_det.hwnd, path);
+        DestroyWindow(g_det.hwnd);
+        editRequested = false;
+        return;
+    }
     MSG msg;
     while (IsWindow(g_det.hwnd) && GetMessageW(&msg, nullptr, 0, 0)) {
         TranslateMessage(&msg);

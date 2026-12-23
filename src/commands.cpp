@@ -431,9 +431,14 @@ static void ResetForm() {
     if (!a.shifts.empty()) a.formShift = a.shifts[0];
 }
 
+void StartBlankOrder() {
+    ResetForm();
+}
+
 void ActNewOrder() {
     App& a = A();
     ResetForm();
+    a.formKeep = true;          // this navigation is intentional, do not reset again
     Navigate(SC_NEW);
     SetFieldValue(ID_NEW_HOURS, a.formHours);
     InvalidateRect(a.hwnd, nullptr, FALSE);
@@ -467,6 +472,7 @@ void ActEditSelectedOrder() {
     if (!pick) { ErrorBox(L"اختر عملاً من الجدول أولًا."); return; }
     if (pick->deleted) { ErrorBox(L"العمل ده في المحذوفات — استرجعه الأول."); return; }
     LoadOrderIntoForm(*pick);
+    A().formKeep = true;        // the form now holds the order being edited
     Navigate(SC_NEW);
     SetFieldValue(ID_NEW_HOURS, a.formHours);
     SetFieldValue(ID_NEW_DESC, a.formDesc);
@@ -513,6 +519,9 @@ void ActSaveOrder() {
     LoadSettings();
     SetStatus(msg);
     InfoBox(msg);
+    // the work is saved: leave a blank form behind, so opening the «تسجيل عمل»
+    // tab starts a new work instead of reopening the one just saved
+    ResetForm();
     Navigate(SC_HOME);
 }
 

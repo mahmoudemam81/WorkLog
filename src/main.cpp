@@ -113,6 +113,7 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE hPrev, LPWSTR lpCmdLine, int nCmd
     wstring windowShotPath;
     wstring dateArg;
     wstring uiTestPath;
+    wstring dialogShotFolder;
     bool shotMode = false;
     for (int i = 1; i < argc; i++) {
         if (lstrcmpiW(argv[i], L"--screenshots") == 0 && i + 1 < argc) {
@@ -127,6 +128,9 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE hPrev, LPWSTR lpCmdLine, int nCmd
             i++;
         } else if (lstrcmpiW(argv[i], L"--uitest") == 0 && i + 1 < argc) {
             uiTestPath = argv[i + 1];
+            i++;
+        } else if (lstrcmpiW(argv[i], L"--dialogshots") == 0 && i + 1 < argc) {
+            dialogShotFolder = argv[i + 1];
             i++;
         }
     }
@@ -177,7 +181,37 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE hPrev, LPWSTR lpCmdLine, int nCmd
     }
 
     int rc = 0;
-    if (!uiTestPath.empty()) {
+    if (!dialogShotFolder.empty()) {
+        EnsureFolder(dialogShotFolder);
+        SeedDemoData();
+        a.homeDate = TodayIso();
+        Navigate(SC_HOME);
+        LoadHome();
+        // 1) «لا يوجد أعمال»
+        a.dialogShot = JoinPath(dialogShotFolder, L"dialog-none.png");
+        ActMarkDayNoWork();
+        // 2) إضافة معدة (ثمانية حقول)
+        a.dialogShot = JoinPath(dialogShotFolder, L"dialog-equipment.png");
+        ActEquipmentAdd();
+        // 3) صندوق إدخال نص
+        a.dialogShot = JoinPath(dialogShotFolder, L"dialog-input.png");
+        wstring name = L"منفذ جديد";
+        ShowInputBox(a.hwnd, L"اسم المنفذ", name);
+        // 4) منتقي التاريخ
+        a.dialogShot = JoinPath(dialogShotFolder, L"dialog-date.png");
+        wstring iso;
+        ShowDatePicker(a.hwnd, TodayIso(), iso);
+        // 5) كارت تفاصيل العمل
+        a.logFrom = L"2026-01-01";
+        a.logTo = TodayIso();
+        LoadLog();
+        if (!a.logRows.empty()) {
+            a.dialogShot = JoinPath(dialogShotFolder, L"dialog-details.png");
+            bool edit = false;
+            ShowOrderDetails(a.hwnd, a.logRows[0], edit);
+        }
+        a.dialogShot.clear();
+    } else if (!uiTestPath.empty()) {
         wstring report;
         rc = RunUiSelfTests(uiTestPath, report);
         HANDLE h = CreateFileW(uiTestPath.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS,

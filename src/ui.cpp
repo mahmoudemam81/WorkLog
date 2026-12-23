@@ -52,7 +52,7 @@ App::App()
       fTitle(nullptr), fNum(nullptr), fTab(nullptr), fHuge(nullptr), hotButton(-1),
       homeSel(-1), logTrash(false), logPage(0), logPageSize(20), logSel(-1),
       eqHistoryCount(0), countEquipment(0), countOrders(0), countExecutors(0), countDeleted(0),
-      setFocus(0), testMode(false), testDropdownIndex(0), testDialogOk(false) {}
+      setFocus(0), testMode(false), testDropdownIndex(0), testDialogOk(false), formKeep(false) {}
 
 App& A() {
     static App inst;
@@ -610,6 +610,44 @@ void Shutdown() {
 static int GetEncoderClsid(const WCHAR* format, CLSID* pClsid);
 
 // ---------------- window capture (proves the title bar icon) ----------------
+void PumpFor(int ms) {
+    DWORD until = GetTickCount() + (DWORD)ms;
+    MSG m;
+    while (GetTickCount() < until) {
+        while (PeekMessageW(&m, nullptr, 0, 0, PM_REMOVE)) { TranslateMessage(&m); DispatchMessageW(&m); }
+        Sleep(10);
+    }
+}
+
+HFONT GetUiFont() { return g_uiFont; }
+
+bool CaptureWindowTo(HWND hwnd, const wstring& path) {
+    if (!hwnd) return false;
+    RECT rc;
+    GetWindowRect(hwnd, &rc);
+    int w = rc.right - rc.left;
+    int h = rc.bottom - rc.top;
+    if (w <= 0 || h <= 0) return false;
+    HDC hdc = GetWindowDC(hwnd);
+    HDC mem = CreateCompatibleDC(hdc);
+    HBITMAP bmp = CreateCompatibleBitmap(hdc, w, h);
+    HGDIOBJ old = SelectObject(mem, bmp);
+    BOOL ok = PrintWindow(hwnd, mem, 2);
+    if (!ok) ok = PrintWindow(hwnd, mem, 0);
+    SelectObject(mem, old);
+    Bitmap* gbmp = Bitmap::FromHBITMAP(bmp, nullptr);
+    CLSID pngClsid;
+    bool saved = false;
+    if (gbmp && GetEncoderClsid(L"image/png", &pngClsid) >= 0) {
+        saved = (gbmp->Save(path.c_str(), &pngClsid, nullptr) == Ok);
+    }
+    delete gbmp;
+    DeleteObject(bmp);
+    DeleteDC(mem);
+    ReleaseDC(hwnd, hdc);
+    return ok && saved;
+}
+
 bool CaptureWindow(const wstring& path) {
     App& a = A();
     if (!a.hwnd) return false;
@@ -712,7 +750,12 @@ void ReloadCurrent() {
     LoadAllLists();
     switch (a.screen) {
     case SC_HOME: LoadHome(); break;
-    case SC_NEW: break;
+    case SC_NEW:
+        // opening the tab by hand starts a new work; a form opened from
+        // «تسجيل عمل» or «تعديل» keeps what it holds (formKeep)
+        if (!a.formKeep && !a.formId.empty()) StartBlankOrder();
+        a.formKeep = false;
+        break;
     case SC_LOG: LoadLog(); break;
     case SC_EQUIPMENT: LoadEquipmentList(); break;
     case SC_SETTINGS: LoadSettings(); break;

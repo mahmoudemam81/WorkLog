@@ -165,6 +165,10 @@ struct App {
     Table setEqTable, setExecTable, setShiftTable;
     int setFocus;                 // 0 = equipment, 1 = executors, 2 = shifts
 
+    // a modal window captures itself to this path and closes (--dialogshots)
+    wstring dialogShot;
+    bool formKeep;               // true when the form was opened on purpose (new/edit)
+
     // test mode: no modal UI, deterministic answers (used by --uitest in CI)
     bool testMode;
     int testDropdownIndex;
@@ -184,6 +188,9 @@ void Shutdown();
 void SaveScreenshots(const wstring& folder);
 void RenderScreenToPng(const wstring& path);
 bool CaptureWindow(const wstring& path);
+bool CaptureWindowTo(HWND hwnd, const wstring& path);
+void PumpFor(int ms);
+HFONT GetUiFont();
 
 // painting / layout
 void Paint(HWND hwnd);
@@ -272,6 +279,7 @@ void RefreshChoice();
 
 // settings: which row is selected in each of the three lists
 void SelectSettingsRow(int section, int row);
+void StartBlankOrder();          // clears the work form back to a new order
 
 // dialogs
 struct FormField {
@@ -288,6 +296,9 @@ struct FormField {
 };
 bool ShowFormDialog(HWND parent, const wstring& title, vector<FormField>& fields, wstring& errMsg);
 bool ShowDatePicker(HWND parent, const wstring& currentIso, wstring& outIso);
+void DialogSizeForClient(DWORD style, DWORD exStyle, int clientW, int clientH, int& winW, int& winH);
+void ComputeFormRects(int fieldCount, int clientW, int clientH, vector<Rect>& boxes,
+                      Rect& okRect, Rect& cancelRect);
 void ShowOrderDetails(HWND parent, const WorkOrder& o, bool& editRequested);
 
 // actions

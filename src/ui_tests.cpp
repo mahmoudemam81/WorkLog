@@ -298,7 +298,69 @@ void TestSettings() {
     SetTestInput(L"");
 }
 
-// ---- 6) every button on every screen runs without breaking the screen ----
+// ---- 6) dialogs: the buttons never land on the last field ----
+void TestDialogLayout() {
+    for (int n = 1; n <= 8; n++) {
+        int clientW = S(470);
+        int clientH = S(20) + n * S(66) + S(60) + S(14);
+        int winW = 0, winH = 0;
+        DialogSizeForClient(WS_POPUP | WS_CAPTION | WS_SYSMENU, 0, clientW, clientH, winW, winH);
+        vector<Rect> boxes;
+        Rect ok, cancel;
+        ComputeFormRects(n, clientW, clientH, boxes, ok, cancel);
+        bool overlap = false;
+        for (size_t i = 0; i < boxes.size(); i++) {
+            if (boxes[i].bottom() > ok.y) overlap = true;
+        }
+        bool inside = ok.bottom() <= clientH && cancel.bottom() <= clientH &&
+                      (boxes.empty() || boxes[0].y > 0);
+        Check(!overlap && inside && winH > clientH,
+              Fmt(L"ديالوج بـ%d حقل: الأزرار تحت آخر حقل والنافذة أكبر من المحتوى", n),
+              Fmt(L"winH=%d clientH=%d okY=%d", winH, clientH, ok.y));
+    }
+    // the window must really be taller than the content by the caption + border
+    int winW = 0, winH = 0;
+    DialogSizeForClient(WS_POPUP | WS_CAPTION | WS_SYSMENU, 0, S(470), S(200), winW, winH);
+    Check(winH - S(200) >= S(20), L"شريط العنوان والإطار محسوبين في مقاس النافذة",
+          Fmt(L"winH=%d clientH=%d", winH, S(200)));
+}
+
+// ---- 7) after saving, the work tab starts a blank new work ----
+void TestFormResetsAfterSave() {
+    App& a = A();
+    // save one work through the same path the button uses
+    Navigate(SC_NEW);
+    a.formKeep = true;
+    a.formId.clear();
+    a.formDate = L"2026-12-07";
+    a.formStatus = kStatusDone;
+    a.formType = kTypePreventive;
+    a.formHours = L"1";
+    if (!a.equipment.empty()) a.formEquipmentId = a.equipment[0].id;
+    if (!a.shifts.empty()) a.formShift = a.shifts[0];
+    LayoutScreen(SC_NEW);
+    SetFieldValue(ID_NEW_DESC, L"عمل للتأكد من تصفير الفورم");
+    RunCommand(ID_NEW_SAVE);
+    Check(a.formId.empty(), L"بعد الحفظ الفورم رجع فاضي (formId فاضي)", a.formId);
+
+    // now click the «تسجيل عمل» tab by coordinate, the way the user does
+    ComputeFrame();
+    ClickCentre(TabRect(SC_NEW));
+    Check(a.screen == SC_NEW && a.formId.empty() && a.formNumber.empty(),
+          L"تاب «تسجيل عمل» بيفتح على عمل جديد مش على آخر عمل محفوظ",
+          Fmt(L"screen=%d id=%ls num=%ls", a.screen, a.formId.c_str(), a.formNumber.c_str()));
+
+    // a half typed draft must survive a look at another tab and back
+    a.formId.clear();
+    a.formNumber.clear();
+    a.formDesc = L"مسودة مش محفوظة";       // what the EN_CHANGE handler keeps while typing
+    Navigate(SC_LOG);
+    ClickCentre(TabRect(SC_NEW));
+    Check(FieldValue(ID_NEW_DESC) == L"مسودة مش محفوظة",
+          L"المسودة اللي ماتحفظتش بتفضل موجودة", FieldValue(ID_NEW_DESC));
+}
+
+// ---- 8) every button on every screen runs without breaking the screen ----
 void TestAllButtons() {
     App& a = A();
     int total = 0;
@@ -367,6 +429,8 @@ int RunUiSelfTests(const wstring& reportPath, wstring& out) {
     TestSavePath();
     TestSettings();
     TestLogRow();
+    TestDialogLayout();
+    TestFormResetsAfterSave();
     TestAllButtons();
     out = g_out;
     out += L"===========================================================\r\n";
