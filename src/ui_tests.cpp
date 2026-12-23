@@ -111,6 +111,13 @@ void TestDropdowns() {
         biz::EnsureEquipment(a.db, L"معدة اختبار", id, created, err);
         LoadAllLists();
     }
+    if (a.executors.empty()) {
+        Executor e;
+        e.name = L"منفذ قائمة";
+        wstring err;
+        a.db.InsertExecutor(e, err);
+        LoadAllLists();
+    }
 
     struct Case { int id; int screen; int pick; };
     Case cases[] = {
