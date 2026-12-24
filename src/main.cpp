@@ -305,12 +305,11 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE hPrev, LPWSTR lpCmdLine, int nCmd
                     CloseHandle(lf);
                 }
             }
-            // the same day as a CSV, so the encoding can be checked byte by byte
+            // the same day as an Excel file, to check the sheet end to end
             {
-                biz::ReportData csvData;
-                wstring csvErr;
-                if (biz::BuildDailyReport(a.db, a.homeDate, csvData, csvErr))
-                    biz::ExportCsv(JoinPath(reportDemoFolder, L"report-demo.csv"), csvData, csvErr);
+                wstring xErr;
+                WriteXlsxReport(JoinPath(reportDemoFolder, L"report-demo.xlsx"), doc,
+                                DateWithDay(a.homeDate), a.homeDate, a.homeDate, xErr);
             }
             wstring html = biz::BuildWorkReportHtml(doc);
             std::string utf = WToUtf8(html);

@@ -377,6 +377,18 @@ struct Run {
     wstring text;
 };
 
+wchar_t MirrorBracket(wchar_t c) {
+    if (c == L'(') return L')';
+    if (c == L')') return L'(';
+    if (c == L'[') return L']';
+    if (c == L']') return L'[';
+    if (c == L'{') return L'}';
+    if (c == L'}') return L'{';
+    if (c == L'<') return L'>';
+    if (c == L'>') return L'<';
+    return c;
+}
+
 std::vector<Run> SplitRuns(const wstring& line) {
     // resolve every character to a direction first: a neutral between two
     // different strong directions takes the base direction (right to left), which

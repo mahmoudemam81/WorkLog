@@ -33,7 +33,6 @@ struct ReportData {
 };
 
 bool BuildDailyReport(Db& db, const wstring& date, ReportData& out, wstring& err);
-bool ExportCsv(const wstring& path, const ReportData& data, wstring& err);
 wstring BuildReportHtml(const ReportData& data);
 
 // ---- the printed report: a summary on top, then one block per work with the

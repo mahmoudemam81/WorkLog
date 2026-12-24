@@ -39,7 +39,7 @@ jobs:
             ('call "' + $vcvars + '"'),
             ('cl ' + $common + ' /TC /DSQLITE_THREADSAFE=0 /DSQLITE_OMIT_LOAD_EXTENSION /DSQLITE_DEFAULT_MEMSTATUS=0 /DSQLITE_OMIT_DEPRECATED /c sqlite\sqlite3.c'),
             ('rc /nologo /fo build\app.res app.rc'),
-            ('cl ' + $common + ' /I. /Isqlite /Isrc /c src\app.cpp src\models.cpp src\db.cpp src\biz_rules.cpp src\biz_reports.cpp src\biz_backup.cpp src\ui.cpp src\screens.cpp src\dialogs.cpp src\commands.cpp src\pdfwrite.cpp src\ui_tests.cpp src\main.cpp'),
+            ('cl ' + $common + ' /I. /Isqlite /Isrc /c src\app.cpp src\models.cpp src\db.cpp src\biz_rules.cpp src\biz_reports.cpp src\biz_backup.cpp src\ui.cpp src\screens.cpp src\dialogs.cpp src\commands.cpp src\pdfwrite.cpp src\xlsxwrite.cpp src\ui_tests.cpp src\main.cpp'),
             'cl /nologo /MT /EHsc build\*.obj build\app.res /link /SUBSYSTEM:WINDOWS,6.01 /MACHINE:X86 /MANIFEST:EMBED /MANIFESTINPUT:app.manifest /OUT:dist\native\WorkLog.exe user32.lib gdi32.lib gdiplus.lib shell32.lib comdlg32.lib ole32.lib advapi32.lib'
           )
           Set-Content -Path build-native.bat -Value $lines -Encoding ascii
@@ -231,13 +231,12 @@ jobs:
           if ($text -match '…') { throw 'the report contains an ellipsis: something was shortened' }
           # the PDF itself is made outside CI (no browser printing on the runner);
           # here the content is what matters: the whole description must be there
-          $csv = Join-Path (Resolve-Path $dir) 'report-demo.csv'
-          if (Test-Path $csv) {
-            $bytes = [System.IO.File]::ReadAllBytes($csv)
-            Write-Host ("csv first bytes: " + (($bytes[0..2] | ForEach-Object { $_.ToString('X2') }) -join ' '))
-            Write-Host ("csv size: " + $bytes.Length)
-            Copy-Item $csv (Join-Path (Resolve-Path $dir) 'report-demo-csv.txt') -Force
-          } else { throw 'the CSV was not produced' }
+          $xlsx = Join-Path (Resolve-Path $dir) 'report-demo.xlsx'
+          if (Test-Path $xlsx) {
+            $bytes = [System.IO.File]::ReadAllBytes($xlsx)
+            Write-Host ("xlsx size: " + $bytes.Length)
+            if ($bytes[0] -ne 0x50 -or $bytes[1] -ne 0x4B) { throw 'the xlsx is not a zip file' }
+          } else { throw 'the Excel file was not produced' }
           $note = Join-Path (Resolve-Path $dir) 'report-demo-pdf.txt'
           if (Test-Path $note) { Write-Host ("pdf note: " + (Get-Content $note -Raw)) }
           if (-not (Test-Path (Join-Path (Resolve-Path $dir) 'report-demo.pdf'))) { throw 'the PDF report was not produced' }

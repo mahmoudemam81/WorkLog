@@ -691,69 +691,33 @@ void ActHomePrint() {
     if (!biz::OpenInBrowser(path, err)) ErrorBox(err);
 }
 
-void ActHomeCsv() {
-    App& a = A();
-    biz::ReportData data;
-    wstring err;
-    if (!biz::BuildDailyReport(a.db, a.homeDate, data, err)) { ErrorBox(err); return; }
-    wstring path;
-    if (!SaveFileDialog(a.hwnd, L"تصدير أعمال اليوم", L"work-" + a.homeDate + L".csv",
-                        L"CSV Files\0*.csv\0All Files\0*.*\0", path)) return;
-    if (!biz::ExportCsv(path, data, err)) { ErrorBox(err); return; }
-    ShowExportDone(path);
-}
+static void BuildLogDocForExport(biz::ReportDoc& doc);
 
-void ActLogCsv() {
+void ActExportXlsx() {
     App& a = A();
-    biz::ReportData data;
-    data.title = L"سجل الأعمال";
-    data.subtitle = Fmt(L"من %s إلى %s", DateWithDay(a.logFrom).c_str(), DateWithDay(a.logTo).c_str());
-    data.headers.push_back(L"رقم العمل");
-    data.headers.push_back(L"التاريخ");
-    data.headers.push_back(L"المعدة");
-    data.headers.push_back(L"نوع العمل");
-    data.headers.push_back(L"الحالة");
-    data.headers.push_back(L"الوردية");
-    data.headers.push_back(L"المدة");
-    data.headers.push_back(L"الوصف");
-    for (size_t i = 0; i < a.logRows.size(); i++) {
-        WorkOrder& o = a.logRows[i];
-        ReportRow r;
-        r.cells.push_back(o.number);
-        r.cells.push_back(DateWithDay(o.date));
-        r.cells.push_back(o.equipmentName);
-        r.cells.push_back(o.workType);
-        r.cells.push_back(o.status);
-        r.cells.push_back(o.shift);
-        r.cells.push_back(FormatNum(o.hours, 2));
-        r.cells.push_back(o.description);
-        data.rows.push_back(r);
-    }
-    data.footer = Fmt(L"عدد السجلات: %d", (int)data.rows.size());
-    wstring path;
-    if (!SaveFileDialog(a.hwnd, L"تصدير السجل", L"work-log.csv",
-                        L"CSV Files\0*.csv\0All Files\0*.*\0", path)) return;
+    biz::ReportDoc doc;
     wstring err;
-    if (!biz::ExportCsv(path, data, err)) { ErrorBox(err); return; }
+    wstring from = a.homeDate, to = a.homeDate, label;
+    if (a.screen == SC_LOG) {
+        BuildLogDocForExport(doc);
+        from = a.logFrom;
+        to = a.logTo;
+        label = Fmt(L"من %s إلى %s", DateWithDay(a.logFrom).c_str(), DateWithDay(a.logTo).c_str());
+    } else if (a.screen == SC_REPORTS) {
+        if (!biz::BuildDayWorkReport(a.db, a.repDate, doc, err)) { ErrorBox(err); return; }
+        from = to = a.repDate;
+        label = DateWithDay(a.repDate);
+    } else {
+        if (!biz::BuildDayWorkReport(a.db, a.homeDate, doc, err)) { ErrorBox(err); return; }
+        from = to = a.homeDate;
+        label = DateWithDay(a.homeDate);
+    }
+    wstring name = L"report-" + (to.empty() ? from : to) + L".xlsx";
+    wstring path;
+    if (!SaveFileDialog(a.hwnd, L"تصدير Excel", name,
+                        L"Excel Files\0*.xlsx\0All Files\0*.*\0", path)) return;
+    if (!WriteXlsxReport(path, doc, label, from, to, err)) { ErrorBox(err); return; }
     ShowExportDone(path);
-}
-
-static wstring LogFilterNote() {
-    App& a = A();
-    wstring s;
-    if (!a.logEquipId.empty()) {
-        for (size_t i = 0; i < a.equipment.size(); i++)
-            if (a.equipment[i].id == a.logEquipId) s += L" — المعدة: " + a.equipment[i].name;
-    }
-    if (!a.logType.empty()) s += L" — نوع العمل: " + a.logType;
-    if (!a.logStatus.empty()) s += L" — الحالة: " + a.logStatus;
-    if (!a.logExecId.empty()) {
-        for (size_t i = 0; i < a.executors.size(); i++)
-            if (a.executors[i].id == a.logExecId) s += L" — المنفذ: " + a.executors[i].name;
-    }
-    if (!a.logSearch.empty()) s += L" — بحث: " + a.logSearch;
-    if (a.logTrash) s += L" — المحذوفات فقط";
-    return s;
 }
 
 static void BuildLogDoc(biz::ReportDoc& doc) {
@@ -776,6 +740,8 @@ static void BuildLogDoc(biz::ReportDoc& doc) {
     if (doc.works.empty()) doc.note = L"لا توجد سجلات في الفترة أو الفلاتر المحددة.";
     doc.footer = L"سجل الأعمال اليومية — محطة أبوقير الجديدة · إدارة GIS";
 }
+
+static void BuildLogDocForExport(biz::ReportDoc& doc) { BuildLogDoc(doc); }
 
 void ActSavePdf() {
     App& a = A();
@@ -817,18 +783,6 @@ void ActReportPrint() {
     wstring path = WriteReportFile(L"report-day", biz::BuildWorkReportHtml(doc), err);
     if (path.empty()) { ErrorBox(err); return; }
     if (!biz::OpenInBrowser(path, err)) ErrorBox(err);
-}
-
-void ActReportCsv() {
-    App& a = A();
-    biz::ReportData data;
-    wstring err;
-    if (!biz::BuildDailyReport(a.db, a.repDate, data, err)) { ErrorBox(err); return; }
-    wstring path;
-    if (!SaveFileDialog(a.hwnd, L"تصدير التقرير", L"report-" + a.repDate + L".csv",
-                        L"CSV Files\0*.csv\0All Files\0*.*\0", path)) return;
-    if (!biz::ExportCsv(path, data, err)) { ErrorBox(err); return; }
-    ShowExportDone(path);
 }
 
 void ActEquipmentAdd() {
@@ -1116,7 +1070,7 @@ void RunCommand(int id) {
     case ID_HOME_NEW: ActNewOrder(); break;
     case ID_HOME_NOWORK: ActMarkDayNoWork(); break;
     case ID_HOME_PRINT: ActHomePrint(); break;
-    case ID_HOME_CSV: ActHomeCsv(); break;
+    case ID_HOME_CSV: ActExportXlsx(); break;
     case ID_HOME_DELETE: ActDeleteSelectedHomeOrder(); break;
     case ID_HOME_PDF: ActSavePdf(); break;
 
@@ -1243,7 +1197,7 @@ void RunCommand(int id) {
     case ID_LOG_DELETE: ActDeleteSelectedOrder(); break;
     case ID_LOG_PDF: ActSavePdf(); break;
     case ID_LOG_RESTORE: ActRestoreSelectedOrder(); break;
-    case ID_LOG_CSV: ActLogCsv(); break;
+    case ID_LOG_CSV: ActExportXlsx(); break;
     case ID_LOG_PRINT: ActLogPrint(); break;
     case ID_LOG_PREV:
         if (a.table.scroll > 0) { a.table.scroll -= a.logPageSize; a.table.Clamp(); }
@@ -1309,7 +1263,7 @@ void RunCommand(int id) {
         LoadReport(); LayoutScreen(SC_REPORTS); InvalidateRect(a.hwnd, nullptr, FALSE);
         break;
     case ID_REP_PRINT: ActReportPrint(); break;
-    case ID_REP_CSV: ActReportCsv(); break;
+    case ID_REP_CSV: ActExportXlsx(); break;
     case ID_REP_PDF: ActSavePdf(); break;
     default: break;
     }

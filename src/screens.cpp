@@ -96,7 +96,7 @@ void LayoutScreen(int screen) {
         int y = c.y;
         // file actions get their own row: sharing one row with the date and the
         // day actions made «حذف» sit on «لا يوجد أعمال» on a narrow window
-        AddButton(ID_HOME_CSV, Rect(c.x, y, S(110), bh), L"تصدير CSV", 3);
+        AddButton(ID_HOME_CSV, Rect(c.x, y, S(110), bh), L"تصدير Excel", 3);
         AddButton(ID_HOME_PRINT, Rect(c.x + S(110) + gap, y, S(90), bh), L"طباعة", 3);
         AddButton(ID_HOME_PDF, Rect(c.x + S(110) + gap * 2 + S(90), y, S(110), bh), L"حفظ PDF", 0);
         AddButton(ID_HOME_DELETE, Rect(c.x + S(110) + gap * 3 + S(90) + S(110), y, S(90), bh), L"حذف", 2);
@@ -210,7 +210,7 @@ void LayoutScreen(int screen) {
         } else {
             AddButton(ID_LOG_DELETE, Rect(c.x + S(130) + gap * 2 + S(90), y2, S(90), bh), L"حذف", 2);
         }
-        AddButton(ID_LOG_CSV, Rect(c.x, y + S(20), S(110), bh), L"تصدير CSV", 3);
+        AddButton(ID_LOG_CSV, Rect(c.x, y + S(20), S(110), bh), L"تصدير Excel", 3);
         AddButton(ID_LOG_PRINT, Rect(c.x + S(110) + gap, y + S(20), S(90), bh), L"طباعة", 3);
         AddButton(ID_LOG_PDF, Rect(c.x + S(110) + gap * 2 + S(90), y + S(20), S(110), bh), L"حفظ PDF", 0);
 
@@ -321,7 +321,7 @@ void LayoutScreen(int screen) {
         int x = c.right() - S(34) - gap - S(240) - gap - S(34);
         AddButton(ID_REP_TODAY, Rect(x - gap - S(80), y, S(80), bh), L"اليوم", 3);
         AddButton(ID_REP_PRINT, Rect(c.x, y, S(90), bh), L"طباعة", 3);
-        AddButton(ID_REP_CSV, Rect(c.x + S(90) + gap, y, S(110), bh), L"تصدير CSV", 3);
+        AddButton(ID_REP_CSV, Rect(c.x + S(90) + gap, y, S(110), bh), L"تصدير Excel", 3);
         AddButton(ID_REP_PDF, Rect(c.x + S(90) + gap * 2 + S(110), y, S(110), bh), L"حفظ PDF", 0);
         g_repTable = Rect(c.x, y + bh + gap, c.w, c.bottom() - y - bh - gap);
         vector<Column> cols;
