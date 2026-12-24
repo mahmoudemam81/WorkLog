@@ -757,6 +757,10 @@ void RenderScreenToPng(const wstring& path) {
     int w = g_shotW > 0 ? g_shotW : S(1280), h = g_shotH > 0 ? g_shotH : S(820);
     a.width = w;
     a.height = h;
+    // lay the screen out for the size being captured: without this the shot was
+    // just the window's own layout cropped to another size
+    ComputeFrame();
+    LayoutScreen(a.screen);
     Bitmap bmp(w, h, PixelFormat32bppARGB);
     {
         Graphics g(&bmp);
