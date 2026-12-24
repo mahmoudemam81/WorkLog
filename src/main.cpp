@@ -289,7 +289,19 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE hPrev, LPWSTR lpCmdLine, int nCmd
             // the same report as a PDF, so the print button can be checked end to end
             wstring pdfPath = JoinPath(reportDemoFolder, L"report-demo.pdf");
             wstring pdfErr;
-            WriteReportPdf(pdfPath, doc, pdfErr);
+            bool pdfOk = WriteReportPdf(pdfPath, doc, pdfErr);
+            {
+                wstring note = pdfOk ? wstring(L"ok") : (L"FAILED: " + pdfErr);
+                HANDLE lf = CreateFileW(JoinPath(reportDemoFolder, L"report-demo-pdf.txt").c_str(),
+                                        GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS,
+                                        FILE_ATTRIBUTE_NORMAL, nullptr);
+                if (lf != INVALID_HANDLE_VALUE) {
+                    std::string u = WToUtf8(note);
+                    DWORD w = 0;
+                    WriteFile(lf, u.data(), (DWORD)u.size(), &w, nullptr);
+                    CloseHandle(lf);
+                }
+            }
             wstring html = biz::BuildWorkReportHtml(doc);
             std::string utf = WToUtf8(html);
             wstring path = JoinPath(reportDemoFolder, L"report-demo.html");

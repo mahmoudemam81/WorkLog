@@ -155,17 +155,44 @@ struct Ttf {
 Ttf g_font;
 bool g_fontTried = false;
 
+wstring g_fontError;
+
 bool LoadFont() {
     if (g_fontTried) return g_font.loaded_ok;
     g_fontTried = true;
     HRSRC r = FindResourceW(nullptr, MAKEINTRESOURCEW(2001), RT_RCDATA);
-    if (!r) return false;
-    HGLOBAL h = LoadResource(nullptr, r);
-    if (!h) return false;
-    const unsigned char* p = (const unsigned char*)LockResource(h);
-    DWORD n = SizeofResource(nullptr, r);
-    if (!p || !n) return false;
-    g_font.loaded_ok = g_font.load(p, n);
+    if (r) {
+        HGLOBAL h = LoadResource(nullptr, r);
+        if (h) {
+            const unsigned char* p = (const unsigned char*)LockResource(h);
+            DWORD n = SizeofResource(nullptr, r);
+            if (p && n) g_font.loaded_ok = g_font.load(p, n);
+            else g_fontError = L"resource locked empty";
+        } else {
+            g_fontError = L"LoadResource failed";
+        }
+    } else {
+        g_fontError = Fmt(L"FindResource failed (%d)", (int)GetLastError());
+    }
+    if (!g_font.loaded_ok) {
+        // fallback: the font file next to the program, for a build without resources
+        wstring path = JoinPath(ExeFolder(), L"fonts\\NotoSansArabic-Static.ttf");
+        HANDLE f = CreateFileW(path.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING,
+                               FILE_ATTRIBUTE_NORMAL, nullptr);
+        if (f != INVALID_HANDLE_VALUE) {
+            DWORD size = GetFileSize(f, nullptr);
+            std::vector<unsigned char> buf(size);
+            DWORD got = 0;
+            ReadFile(f, buf.data(), size, &got, nullptr);
+            CloseHandle(f);
+            if (got == size) {
+                g_font.loaded_ok = g_font.load(buf.data(), buf.size());
+                if (!g_font.loaded_ok) g_fontError += L" + file font rejected";
+            }
+        } else {
+            g_fontError += L" + no font file";
+        }
+    }
     return g_font.loaded_ok;
 }
 
@@ -566,7 +593,10 @@ const unsigned kInk = 0x1F2A33, kMuted = 0x5B6B7A, kNavy = 0x17233A, kAccent = 0
 const unsigned kBorder = 0xDCE4EA, kSoft = 0xF3F6F8, kWarnBg = 0xFFF7ED, kWarnInk = 0x9A3412;
 
 bool BuildPdf(const biz::ReportDoc& doc, const wstring& printedOn, std::string& out, wstring& err) {
-    if (!LoadFont()) { err = L"خط التقرير غير موجود في البرنامج."; return false; }
+    if (!LoadFont()) {
+        err = L"خط التقرير غير موجود في البرنامج." + g_fontError;
+        return false;
+    }
 
     Doc d;
     d.newPage();
