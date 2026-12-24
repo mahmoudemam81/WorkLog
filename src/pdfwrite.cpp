@@ -979,25 +979,25 @@ bool BuildPdf(const biz::ReportDoc& doc, const wstring& printedOn, std::string& 
     Pdf pdf;
     pdf.out = "%PDF-1.4\n%\xE2\xE3\xCF\xD3\n";
     int nPages = (int)d.pages.size();
-    const int firstContent = 1;
-    const int firstPage = 1 + nPages;
+    // objects alternate: content 1, page 2, content 3, page 4, ...
     const int pagesObj = 1 + 2 * nPages;
     const int catalogObj = pagesObj + 1;
 
     for (int i = 0; i < nPages; i++) {
+        int contentObj = 1 + 2 * i;
         pdf.AddStream("", d.pages[i].content);
         char pb[320];
         sprintf_s(pb, sizeof(pb),
                   "<< /Type /Page /Parent %d 0 R /MediaBox [0 0 %.2f %.2f] "
                   "/Resources << >> /Contents %d 0 R >>",
-                  pagesObj, d.W, d.H, firstContent + i);
+                  pagesObj, d.W, d.H, contentObj);
         pdf.Add(pb);
     }
     {
         std::string kids;
         for (int i = 0; i < nPages; i++) {
             char kid[32];
-            sprintf_s(kid, sizeof(kid), "%d 0 R ", firstPage + i);
+            sprintf_s(kid, sizeof(kid), "%d 0 R ", 2 + 2 * i);
             kids += kid;
         }
         char pb[512];
