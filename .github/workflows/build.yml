@@ -221,6 +221,9 @@ jobs:
             Stop-Process -Id $p.Id -Force
             throw 'the report demo did not finish'
           }
+          Get-ChildItem $dir -ErrorAction SilentlyContinue | ForEach-Object { Write-Host ("  found: " + $_.Name + " " + $_.Length) }
+          $stage = Join-Path (Resolve-Path $dir) 'report-demo.pdf.log'
+          if (Test-Path $stage) { Write-Host ("pdf stages: " + ((Get-Content $stage) -join ' | ')) }
           $html = Join-Path (Resolve-Path $dir) 'report-demo.html'
           if (-not (Test-Path $html)) { throw 'report-demo.html was not produced' }
           $text = Get-Content $html -Raw -Encoding UTF8
