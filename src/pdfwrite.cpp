@@ -815,7 +815,9 @@ bool BuildPdf(const biz::ReportDoc& doc, const wstring& printedOn, std::string& 
         char b[128];
         double fy = d.H - d.margin + 8;
         p.strokeColor(kBorder);
-        p.line(left, fy + 6, right, fy + 6);
+        // fy is measured from the top of the page, so the rule needs the same flip
+        // as the footer text; without it the line lands 20pt below the top edge
+        p.line(left, d.pdfY(fy + 6), right, d.pdfY(fy + 6));
         wstring leftText = doc.footer.empty() ? wstring(L"سجل الأعمال اليومية") : doc.footer;
         wstring pageText = Fmt(L"صفحة %d من %d", (int)i + 1, total);
         d.pageIndex = (int)i;
