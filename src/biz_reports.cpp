@@ -240,8 +240,8 @@ wstring biz::BuildWorkReportHtml(const ReportDoc& doc) {
     h += L".sheet{background:#fff;border-radius:12px;padding:24px;max-width:1000px;margin:0 auto;";
     h += L"box-shadow:0 1px 4px rgba(0,0,0,.08);}";
     h += L"h1{font-size:20px;margin:0 0 4px;} .sub{color:#5B6B7A;font-size:13px;margin-bottom:14px;line-height:1.6;}";
-    h += L".stats{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 16px;}";
-    h += L".stat{flex:1 1 120px;background:#F3F6F8;border:1px solid #DCE4EA;border-radius:8px;padding:8px 10px;}";
+    h += L".stats{display:grid;grid-template-columns:repeat(5,1fr);gap:8px;margin:0 0 16px;}";
+    h += L".stat{background:#F3F6F8;border:1px solid #DCE4EA;border-radius:8px;padding:8px 10px;}";
     h += L".stat b{display:block;font-size:18px;color:#1B6FA8;} .stat span{font-size:12px;color:#5B6B7A;}";
     h += L".work{border:1px solid #DCE4EA;border-radius:8px;padding:10px 12px;margin:0 0 10px;";
     h += L"break-inside:auto;page-break-inside:auto;}";
@@ -261,7 +261,7 @@ wstring biz::BuildWorkReportHtml(const ReportDoc& doc) {
     h += L"button{background:#1B6FA8;color:#fff;border:0;border-radius:8px;padding:10px 18px;font:inherit;cursor:pointer;}";
     h += L"@media print{body{background:#fff;padding:0}.bar{display:none}";
     h += L".sheet{box-shadow:none;border-radius:0;max-width:none;padding:0}";
-    h += L".stats{display:flex} .work{border-color:#C9D3DB}}";
+    h += L".stats{display:grid} .work{border-color:#C9D3DB}}";
     h += L"</style></head><body>";
     h += L"<div class=\"bar\"><button onclick=\"window.print()\">طباعة / حفظ PDF</button></div>";
     // printing starts on its own; the button above stays as a fallback
