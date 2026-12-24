@@ -339,12 +339,12 @@ bool InitShape() {
     hb_blob_t* blob = hb_blob_create((const char*)g_font.data.data(), (unsigned)g_font.data.size(),
                                      HB_MEMORY_MODE_READONLY, nullptr, nullptr);
     hb_face_t* face = hb_face_create(blob, 0);
+    unsigned glyphCount = hb_face_get_glyph_count(face);
     g_hbFont = hb_font_create(face);
     hb_face_destroy(face);
     hb_blob_destroy(blob);
-    if (!g_hbFont) return false;
-    if (hb_font_get_glyph_count(g_hbFont) == 0) {
-        hb_font_destroy(g_hbFont);
+    if (!g_hbFont || glyphCount == 0) {
+        if (g_hbFont) hb_font_destroy(g_hbFont);
         g_hbFont = nullptr;
         return false;
     }
