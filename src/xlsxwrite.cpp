@@ -242,7 +242,15 @@ bool WriteXlsxReport(const wstring& path, const biz::ReportDoc& doc, const wstri
     double total = 0;
     for (size_t i = 0; i < doc.works.size(); i++) {
         const biz::ReportWork& w = doc.works[i];
-        std::string line = "<row r=\"" + std::to_string(r) + "\">";
+        // a wrapped description needs a row tall enough for it
+        size_t chars = (w.description.size() + w.stopReason.size()) / 3 + 1;
+        int lines = (int)(chars / 58) + 1;
+        if (lines < 1) lines = 1;
+        if (lines > 8) lines = 8;
+        int rowH = 15 * lines + 4;
+        char hb[64];
+        sprintf_s(hb, sizeof(hb), "<row r=\"%d\" ht=\"%d\" customHeight=\"1\">", r, rowH);
+        std::string line = hb;
         line += StrCell(1, r, w.number, 4);
         line += StrCell(2, r, w.equipment, 4);
         line += StrCell(3, r, w.type, 4);
@@ -286,6 +294,7 @@ bool WriteXlsxReport(const wstring& path, const biz::ReportDoc& doc, const wstri
         "<col min=\"8\" max=\"8\" width=\"60\" customWidth=\"1\"/>"
         "</cols>"
         "<sheetData>" + rows + "</sheetData>"
+        "<mergeCells count=\"1\"><mergeCell ref=\"A1:H1\"/></mergeCells>"
         "<autoFilter ref=\"A3:H" + std::to_string(r - 1) + "\"/>"
         "<pageMargins left=\"0.4\" right=\"0.4\" top=\"0.6\" bottom=\"0.6\" header=\"0.3\" footer=\"0.3\"/>"
         "</worksheet>";
