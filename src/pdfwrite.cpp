@@ -506,7 +506,7 @@ struct Page {
     std::string content;
     void rect(double x, double y, double w, double h, bool fill, unsigned rgb, double radius) {
         (void)rgb;
-        char n[32];
+        char n[256];
         std::string path;
         if (radius <= 0.01) {
             sprintf_s(n, sizeof(n), "%.2f %.2f %.2f %.2f re %s\n", x, y, w, h, fill ? "f" : "S");

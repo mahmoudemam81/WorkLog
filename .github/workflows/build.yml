@@ -231,6 +231,12 @@ jobs:
           if ($text -match '…') { throw 'the report contains an ellipsis: something was shortened' }
           # the PDF itself is made outside CI (no browser printing on the runner);
           # here the content is what matters: the whole description must be there
+          $csv = Join-Path (Resolve-Path $dir) 'report-demo.csv'
+          if (Test-Path $csv) {
+            $bytes = [System.IO.File]::ReadAllBytes($csv)
+            Write-Host ("csv first bytes: " + (($bytes[0..2] | ForEach-Object { $_.ToString('X2') }) -join ' '))
+            Write-Host ("csv size: " + $bytes.Length)
+          } else { throw 'the CSV was not produced' }
           $note = Join-Path (Resolve-Path $dir) 'report-demo-pdf.txt'
           if (Test-Path $note) { Write-Host ("pdf note: " + (Get-Content $note -Raw)) }
           if (-not (Test-Path (Join-Path (Resolve-Path $dir) 'report-demo.pdf'))) { throw 'the PDF report was not produced' }
