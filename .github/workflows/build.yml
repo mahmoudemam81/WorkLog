@@ -236,6 +236,7 @@ jobs:
             $bytes = [System.IO.File]::ReadAllBytes($csv)
             Write-Host ("csv first bytes: " + (($bytes[0..2] | ForEach-Object { $_.ToString('X2') }) -join ' '))
             Write-Host ("csv size: " + $bytes.Length)
+            Copy-Item $csv (Join-Path (Resolve-Path $dir) 'report-demo-csv.txt') -Force
           } else { throw 'the CSV was not produced' }
           $note = Join-Path (Resolve-Path $dir) 'report-demo-pdf.txt'
           if (Test-Path $note) { Write-Host ("pdf note: " + (Get-Content $note -Raw)) }

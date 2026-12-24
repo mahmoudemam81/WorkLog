@@ -315,6 +315,7 @@ void ShapeRun(const wstring& s, std::vector<Glyph>& out) {
             g.ucs = c;
             g.gid = g_font.gid(c);
             g.width = g_font.widthOf(c);
+            if (c == ' ' && g.width <= 0.01) g.width = 0.26;   // keep the gap even if the font has no space
             out.push_back(g);
             continue;
         }
@@ -385,7 +386,7 @@ std::vector<Run> SplitRuns(const wstring& line) {
         Dir d;
         if (IsArabicChar(c) || IsHaraka(c)) d = D_RTL;
         else if (IsDigitChar(c) || IsLatinChar(c)) d = D_LTR;
-        else d = have ? cur : D_RTL;      // neutral keeps the current direction
+        else d = have ? cur : D_RTL;      // neutral keeps the direction of what came before
         if (!have || d != cur) {
             Run r;
             r.dir = d;
