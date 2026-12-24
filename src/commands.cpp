@@ -646,12 +646,43 @@ static void ShowExportDone(const wstring& path) {
     }
 }
 
+static biz::ReportWork WorkToReportRow(Db& db, const WorkOrder& o) {
+    biz::ReportWork w;
+    w.number = o.number;
+    w.date = DateWithDay(o.date);
+    w.equipment = o.equipmentName;
+    w.type = o.workType;
+    w.status = o.status;
+    w.shift = o.shift;
+    w.hours = FormatNum(o.hours, 2);
+    w.description = o.description;
+    w.stopReason = o.stopReason;
+    vector<wstring> ids, names;
+    wstring err;
+    if (db.OrderExecutors(o.id, ids, names, err)) {
+        for (size_t i = 0; i < names.size(); i++) {
+            if (i) w.executors += L"، ";
+            w.executors += names[i];
+        }
+    }
+    return w;
+}
+
+static void FillReportStats(biz::ReportDoc& doc, int total, int done, int running,
+                            int stopped, double hours) {
+    biz::ReportStat s1; s1.label = L"عدد الأعمال"; s1.value = FormatInt(total); doc.stats.push_back(s1);
+    biz::ReportStat s2; s2.label = L"مكتملة"; s2.value = FormatInt(done); doc.stats.push_back(s2);
+    biz::ReportStat s3; s3.label = L"جارٍ"; s3.value = FormatInt(running); doc.stats.push_back(s3);
+    biz::ReportStat s4; s4.label = L"متوقفة"; s4.value = FormatInt(stopped); doc.stats.push_back(s4);
+    biz::ReportStat s5; s5.label = L"إجمالي الساعات"; s5.value = FormatNum(hours, 2); doc.stats.push_back(s5);
+}
+
 void ActHomePrint() {
     App& a = A();
-    biz::ReportData data;
+    biz::ReportDoc doc;
     wstring err;
-    if (!biz::BuildDailyReport(a.db, a.homeDate, data, err)) { ErrorBox(err); return; }
-    wstring path = WriteReportFile(L"report-home", biz::BuildReportHtml(data), err);
+    if (!biz::BuildDayWorkReport(a.db, a.homeDate, doc, err)) { ErrorBox(err); return; }
+    wstring path = WriteReportFile(L"report-home", biz::BuildWorkReportHtml(doc), err);
     if (path.empty()) { ErrorBox(err); return; }
     if (!biz::OpenInBrowser(path, err)) ErrorBox(err);
 }
@@ -723,44 +754,35 @@ static wstring LogFilterNote() {
 
 void ActLogPrint() {
     App& a = A();
-    biz::ReportData data;
-    data.title = a.logTrash ? wstring(L"سجل الأعمال — المحذوفات") : wstring(L"سجل الأعمال");
-    data.subtitle = Fmt(L"من %s إلى %s", DateWithDay(a.logFrom).c_str(), DateWithDay(a.logTo).c_str())
-                    + LogFilterNote();
-    data.headers.push_back(L"رقم العمل");
-    data.headers.push_back(L"التاريخ");
-    data.headers.push_back(L"المعدة");
-    data.headers.push_back(L"نوع العمل");
-    data.headers.push_back(L"الحالة");
-    data.headers.push_back(L"الوردية");
-    data.headers.push_back(L"المدة");
-    data.headers.push_back(L"الوصف");
+    biz::ReportDoc doc;
+    doc.title = a.logTrash ? wstring(L"سجل الأعمال — المحذوفات") : wstring(L"سجل الأعمال");
+    doc.subtitle = Fmt(L"من %s إلى %s", DateWithDay(a.logFrom).c_str(), DateWithDay(a.logTo).c_str())
+                   + LogFilterNote();
+    int done = 0, running = 0, stopped = 0;
+    double hours = 0;
     for (size_t i = 0; i < a.logRows.size(); i++) {
-        WorkOrder& o = a.logRows[i];
-        ReportRow r;
-        r.cells.push_back(o.number);
-        r.cells.push_back(DateWithDay(o.date));
-        r.cells.push_back(o.equipmentName);
-        r.cells.push_back(o.workType);
-        r.cells.push_back(o.status);
-        r.cells.push_back(o.shift);
-        r.cells.push_back(FormatNum(o.hours, 2));
-        r.cells.push_back(o.description);
-        data.rows.push_back(r);
+        const WorkOrder& o = a.logRows[i];
+        doc.works.push_back(WorkToReportRow(a.db, o));
+        if (o.status == kStatusDone) done++;
+        else if (o.status == kStatusRunning) running++;
+        else if (o.status == kStatusStopped) stopped++;
+        hours += o.hours;
     }
-    data.footer = Fmt(L"عدد السجلات: %d", (int)data.rows.size());
+    FillReportStats(doc, (int)doc.works.size(), done, running, stopped, hours);
+    if (doc.works.empty()) doc.note = L"لا توجد سجلات في الفترة أو الفلاتر المحددة.";
+    doc.footer = L"سجل الأعمال اليومية — محطة أبوقير الجديدة · إدارة GIS";
     wstring err;
-    wstring path = WriteReportFile(L"report-log", biz::BuildReportHtml(data), err);
+    wstring path = WriteReportFile(L"report-log", biz::BuildWorkReportHtml(doc), err);
     if (path.empty()) { ErrorBox(err); return; }
     if (!biz::OpenInBrowser(path, err)) ErrorBox(err);
 }
 
 void ActReportPrint() {
     App& a = A();
-    biz::ReportData data;
+    biz::ReportDoc doc;
     wstring err;
-    if (!biz::BuildDailyReport(a.db, a.repDate, data, err)) { ErrorBox(err); return; }
-    wstring path = WriteReportFile(L"report-day", biz::BuildReportHtml(data), err);
+    if (!biz::BuildDayWorkReport(a.db, a.repDate, doc, err)) { ErrorBox(err); return; }
+    wstring path = WriteReportFile(L"report-day", biz::BuildWorkReportHtml(doc), err);
     if (path.empty()) { ErrorBox(err); return; }
     if (!biz::OpenInBrowser(path, err)) ErrorBox(err);
 }

@@ -115,6 +115,7 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE hPrev, LPWSTR lpCmdLine, int nCmd
     wstring uiTestPath;
     wstring dialogShotFolder;
     wstring formShotFolder;
+    wstring reportDemoFolder;
     bool shotMode = false;
     for (int i = 1; i < argc; i++) {
         if (lstrcmpiW(argv[i], L"--screenshots") == 0 && i + 1 < argc) {
@@ -135,6 +136,9 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE hPrev, LPWSTR lpCmdLine, int nCmd
             i++;
         } else if (lstrcmpiW(argv[i], L"--formshot") == 0 && i + 1 < argc) {
             formShotFolder = argv[i + 1];
+            i++;
+        } else if (lstrcmpiW(argv[i], L"--reportdemo") == 0 && i + 1 < argc) {
+            reportDemoFolder = argv[i + 1];
             i++;
         }
     }
@@ -225,6 +229,46 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE hPrev, LPWSTR lpCmdLine, int nCmd
             DWORD written = 0;
             WriteFile(h, utf.data(), (DWORD)utf.size(), &written, nullptr);
             CloseHandle(h);
+        }
+    } else if (!reportDemoFolder.empty()) {
+        // a printed report with a very long description: proof that nothing is cut
+        EnsureFolder(reportDemoFolder);
+        SeedDemoData();
+        a.homeDate = IsIsoDate(dateArg) ? dateArg : TodayIso();
+        {
+            biz::OrderInput in;
+            in.date = a.homeDate;
+            in.shift = a.shifts.empty() ? wstring(L"صباحية A") : a.shifts[0];
+            in.status = kStatusStopped;
+            in.workType = kTypePreventive;
+            if (!a.equipment.empty()) in.equipmentId = a.equipment[0].id;
+            wstring longDesc;
+            for (int i = 0; i < 8; i++) {
+                longDesc += L"تم فحص المحول وقياس مقاومة العزل وتنظيف العوازل وشد الأطراف ومراجعة نظام "
+                            L"التبريد والتأكد من عدم وجود تسريب زيت وضبط أجهزة الوقاية والتسجيل في كشف "
+                            L"الصيانة الدورية مع التأكد من سلامة التأريض، ";
+            }
+            longDesc += L"(نهاية الوصف الطويل)";
+            in.description = longDesc;
+            in.stopReason = L"توقف العمل مؤقتًا لعدم توفر قطعة الغيار المطلوبة، وتم إبلاغ الوردية "
+                            L"التالية لمتابعة الاستكمال بعد وصول القطعة وتأكيد المخزن موعد التوريد.";
+            in.hours = 3.5;
+            wstring err, msg;
+            biz::SaveOrder(a.db, in, err, msg);
+        }
+        biz::ReportDoc doc;
+        wstring err;
+        if (biz::BuildDayWorkReport(a.db, a.homeDate, doc, err)) {
+            wstring html = biz::BuildWorkReportHtml(doc);
+            std::string utf = WToUtf8(html);
+            wstring path = JoinPath(reportDemoFolder, L"report-demo.html");
+            HANDLE h = CreateFileW(path.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS,
+                                   FILE_ATTRIBUTE_NORMAL, nullptr);
+            if (h != INVALID_HANDLE_VALUE) {
+                DWORD written = 0;
+                WriteFile(h, utf.data(), (DWORD)utf.size(), &written, nullptr);
+                CloseHandle(h);
+            }
         }
     } else if (!formShotFolder.empty()) {
         // proof shot for the date rule: the work form takes the day on the day sheet,

@@ -35,6 +35,24 @@ struct ReportData {
 bool BuildDailyReport(Db& db, const wstring& date, ReportData& out, wstring& err);
 bool ExportCsv(const wstring& path, const ReportData& data, wstring& err);
 wstring BuildReportHtml(const ReportData& data);
+
+// ---- the printed report: a summary on top, then one block per work with the
+// whole description and stop reason, so nothing is ever cut on paper
+struct ReportStat { wstring label, value; };
+
+struct ReportWork {
+    wstring number, date, equipment, type, status, shift, executors, hours;
+    wstring description, stopReason;
+};
+
+struct ReportDoc {
+    wstring title, subtitle, note, footer;
+    vector<ReportStat> stats;
+    vector<ReportWork> works;
+};
+
+bool BuildDayWorkReport(Db& db, const wstring& date, ReportDoc& out, wstring& err);
+wstring BuildWorkReportHtml(const ReportDoc& doc);
 bool OpenInBrowser(const wstring& htmlPath, wstring& err);
 
 // ---- backup
