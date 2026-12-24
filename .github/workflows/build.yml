@@ -300,15 +300,26 @@ jobs:
           $ErrorActionPreference = 'Stop'
           git config user.name 'github-actions'
           git config user.email 'github-actions@users.noreply.github.com'
-          git add dist\native
-          git diff --cached --quiet
-          if ($LASTEXITCODE -ne 0) {
-            git commit -m "build: WorkLog.exe (native Win32 x86, static CRT, SQLite embedded)" | Out-Null
-          } else {
-            Write-Host 'nothing to commit'
+          # Two builds can land at once, and then pull --rebase hits a binary
+          # conflict on the exe and the run fails. Rebuild the commit on top of
+          # whatever main is now, and retry the push once if it was beaten to it.
+          for ($try = 1; $try -le 3; $try++) {
+            git fetch origin main | Out-Null
+            git reset --mixed origin/main | Out-Null
+            git add dist\native
+            git diff --cached --quiet
+            if ($LASTEXITCODE -ne 0) {
+              git commit -m "build: WorkLog.exe (native Win32 x86, static CRT, SQLite embedded)" | Out-Null
+            } else {
+              Write-Host 'nothing to commit'
+              break
+            }
+            git push origin HEAD:main
+            if ($LASTEXITCODE -eq 0) { break }
+            Write-Host ("push rejected, retry " + $try)
+            Start-Sleep -Seconds 5
           }
-          git pull --rebase origin main
-          git push
+          if ($LASTEXITCODE -ne 0) { throw 'could not push the exe' }
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
