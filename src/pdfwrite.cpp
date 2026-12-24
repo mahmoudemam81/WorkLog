@@ -378,25 +378,38 @@ struct Run {
 };
 
 std::vector<Run> SplitRuns(const wstring& line) {
-    std::vector<Run> runs;
-    Dir cur = D_RTL;
-    bool have = false;
+    // resolve every character to a direction first: a neutral between two
+    // different strong directions takes the base direction (right to left), which
+    // is what puts the bracket of «2026-12-24 (الخميس)» on the correct side
+    std::vector<int> dir(line.size(), 0);      // 1 = rtl, 2 = ltr, 0 = neutral
     for (size_t i = 0; i < line.size(); i++) {
         unsigned c = (unsigned)line[i];
-        Dir d;
-        if (IsArabicChar(c) || IsHaraka(c)) d = D_RTL;
-        else if (IsDigitChar(c) || IsLatinChar(c)) d = D_LTR;
-        else d = have ? cur : D_RTL;      // neutral keeps the direction of what came before
-        if (!have || d != cur) {
+        if (IsArabicChar(c) || IsHaraka(c)) dir[i] = 1;
+        else if (IsDigitChar(c) || IsLatinChar(c)) dir[i] = 2;
+    }
+    std::vector<int> out(line.size(), 1);
+    for (size_t i = 0; i < line.size(); i++) {
+        if (dir[i]) { out[i] = dir[i]; continue; }
+        int prev = 0, next = 0;
+        for (size_t k = i; k-- > 0;) if (dir[k]) { prev = dir[k]; break; }
+        for (size_t k = i + 1; k < line.size(); k++) if (dir[k]) { next = dir[k]; break; }
+        if (prev && next) out[i] = (prev == next) ? prev : 1;
+        else if (prev) out[i] = prev;
+        else if (next) out[i] = next;
+        else out[i] = 1;
+    }
+    std::vector<Run> runs;
+    for (size_t i = 0; i < line.size(); i++) {
+        Dir d = (out[i] == 2) ? D_LTR : D_RTL;
+        if (runs.empty() || runs.back().dir != d) {
             Run r;
             r.dir = d;
             runs.push_back(r);
-            cur = d;
-            have = true;
         }
-        runs.back().text += (wchar_t)c;
+        wchar_t ch = line[i];
+        if (d == D_RTL) ch = MirrorBracket(ch);   // brackets flip inside Arabic
+        runs.back().text += ch;
     }
-    // a run of only spaces or punctuation at the edge stays with the base direction
     return runs;
 }
 
