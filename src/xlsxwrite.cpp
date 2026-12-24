@@ -186,6 +186,32 @@ std::string DateCell(int col, int row, const wstring& iso, int style) {
            "</v></c>";
 }
 
+// How wide a text is in Excel column units (one unit is the width of «0» in the
+// cell font). Arabic letters in Tahoma are narrower than digits, so they count
+// 0.9; a space counts 0.6; everything else 1.0. Used to size a column to the
+// widest cell in it instead of guessing a fixed width.
+double TextUnits(const wstring& text) {
+    std::string u = WToUtf8(text);
+    double n = 0;
+    for (size_t i = 0; i < u.size();) {
+        unsigned char c = (unsigned char)u[i];
+        unsigned cp = c;
+        size_t len = 1;
+        if (c >= 0xF0) { cp = c & 0x07; len = 4; }
+        else if (c >= 0xE0) { cp = c & 0x0F; len = 3; }
+        else if (c >= 0xC0) { cp = c & 0x1F; len = 2; }
+        for (size_t k = 1; k < len && i + k < u.size(); k++)
+            cp = (cp << 6) | ((unsigned char)u[i + k] & 0x3F);
+        i += len;
+        if (cp == 0x20) n += 0.6;
+        else if (cp >= 0x0600) n += 0.9;
+        else n += 1.0;
+    }
+    return n;
+}
+
+double MaxD(double a, double b) { return a > b ? a : b; }
+
 const char* kStyles =
     "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>"
     "<styleSheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\">"
@@ -216,7 +242,7 @@ const char* kStyles =
     "<xf numFmtId=\"0\" fontId=\"1\" fillId=\"2\" borderId=\"0\" xfId=\"0\" applyFont=\"1\" applyFill=\"1\" applyAlignment=\"1\"><alignment horizontal=\"center\" vertical=\"center\" readingOrder=\"2\"/></xf>"
     "<xf numFmtId=\"0\" fontId=\"2\" fillId=\"0\" borderId=\"0\" xfId=\"0\" applyFont=\"1\" applyAlignment=\"1\"><alignment horizontal=\"right\" readingOrder=\"2\"/></xf>"
     "<xf numFmtId=\"0\" fontId=\"3\" fillId=\"3\" borderId=\"1\" xfId=\"0\" applyFont=\"1\" applyFill=\"1\" applyBorder=\"1\" applyAlignment=\"1\"><alignment horizontal=\"center\" vertical=\"center\" wrapText=\"1\" readingOrder=\"2\"/></xf>"
-    "<xf numFmtId=\"0\" fontId=\"0\" fillId=\"0\" borderId=\"1\" xfId=\"0\" applyBorder=\"1\" applyAlignment=\"1\"><alignment horizontal=\"right\" vertical=\"top\" readingOrder=\"2\"/></xf>"
+    "<xf numFmtId=\"0\" fontId=\"0\" fillId=\"0\" borderId=\"1\" xfId=\"0\" applyBorder=\"1\" applyAlignment=\"1\"><alignment horizontal=\"right\" vertical=\"top\" wrapText=\"1\" readingOrder=\"2\"/></xf>"
     "<xf numFmtId=\"0\" fontId=\"0\" fillId=\"0\" borderId=\"1\" xfId=\"0\" applyBorder=\"1\" applyAlignment=\"1\"><alignment horizontal=\"right\" vertical=\"top\" wrapText=\"1\" readingOrder=\"2\"/></xf>"
     "<xf numFmtId=\"165\" fontId=\"0\" fillId=\"0\" borderId=\"1\" xfId=\"0\" applyNumberFormat=\"1\" applyBorder=\"1\" applyAlignment=\"1\"><alignment horizontal=\"center\" vertical=\"top\" readingOrder=\"2\"/></xf>"
     "<xf numFmtId=\"164\" fontId=\"0\" fillId=\"0\" borderId=\"1\" xfId=\"0\" applyNumberFormat=\"1\" applyBorder=\"1\" applyAlignment=\"1\"><alignment horizontal=\"center\" vertical=\"top\" readingOrder=\"2\"/></xf>"
@@ -231,6 +257,41 @@ bool WriteXlsxReport(const wstring& path, const biz::ReportDoc& doc, const wstri
                      const wstring& fromIso, const wstring& toIso, wstring& err) {
     (void)periodLabel;
     std::string rows;
+
+    const wchar_t* head[8] = { L"رقم العمل", L"المعدة", L"نوع العمل", L"الحالة",
+                               L"الوردية", L"المنفذين", L"المدة",
+                               L"الوصف / سبب التوقف" };
+
+    // ---- column widths fitted to the content ------------------------------
+    // Excel keeps whatever width it is handed, so the fixed widths (10 for the
+    // duration, 60 for the description) left short columns looking empty and
+    // long text cut. Measure every cell instead: a column gets its widest cell
+    // plus padding, with a floor so a short column stays usable and a cap so the
+    // description wraps instead of pushing the sheet off the screen.
+    double need[9];
+    for (int c = 1; c <= 8; c++) need[c] = TextUnits(head[c - 1]);
+    need[1] = MaxD(need[1], TextUnits(L"الفترة"));
+    need[1] = MaxD(need[1], TextUnits(L"الإجمالي"));
+    need[7] = MaxD(need[7], 6.0);                 // the 0.00 number format
+    for (size_t i = 0; i < doc.works.size(); i++) {
+        const biz::ReportWork& w = doc.works[i];
+        wstring desc = w.description;
+        if (!w.stopReason.empty())
+            desc += (desc.empty() ? L"" : L" — ") + wstring(L"سبب التوقف: ") + w.stopReason;
+        double d[9] = { 0, TextUnits(w.number), TextUnits(w.equipment), TextUnits(w.type),
+                        TextUnits(w.status), TextUnits(w.shift), TextUnits(w.executors),
+                        TextUnits(w.hours), TextUnits(desc) };
+        for (int c = 1; c <= 8; c++) need[c] = MaxD(need[c], d[c]);
+    }
+    need[8] = MaxD(need[8], TextUnits(Fmt(L"عدد الأعمال: %d", (int)doc.works.size())));
+    int colW[9];
+    for (int c = 1; c <= 8; c++) {
+        double v = need[c] + 2.5;
+        double lo = 9.0, hi = (c == 8) ? 58.0 : 42.0;
+        if (v < lo) v = lo;
+        if (v > hi) v = hi;
+        colW[c] = (int)(v + 0.5);
+    }
 
     // row 1: title across the eight columns
     rows += "<row r=\"1\" ht=\"26\" customHeight=\"1\">" + StrCell(1, 1, doc.title, 1);
@@ -249,9 +310,6 @@ bool WriteXlsxReport(const wstring& path, const biz::ReportDoc& doc, const wstri
     rows += "</row>";
 
     // row 3: the header
-    const wchar_t* head[8] = { L"رقم العمل", L"المعدة", L"نوع العمل", L"الحالة",
-                               L"الوردية", L"المنفذين", L"المدة",
-                               L"الوصف / سبب التوقف" };
     rows += "<row r=\"3\" ht=\"30\" customHeight=\"1\">";
     for (int c = 1; c <= 8; c++) rows += StrCell(c, 3, head[c - 1], 3);
     rows += "</row>";
@@ -260,26 +318,23 @@ bool WriteXlsxReport(const wstring& path, const biz::ReportDoc& doc, const wstri
     double total = 0;
     for (size_t i = 0; i < doc.works.size(); i++) {
         const biz::ReportWork& w = doc.works[i];
-        // a wrapped description needs a row tall enough for it. The column is 60
-        // characters wide and a wrapped Arabic line there holds about 90 characters,
-        // so count real characters (UTF-8 aware) instead of bytes/3: a long
-        // description used to get 5 lines and was cut in the middle of a sentence.
-        size_t chars = 0;
-        for (size_t k = 0; k < w.description.size();) {
-            unsigned char c = (unsigned char)w.description[k];
-            k += (c >= 0xF0) ? 4 : (c >= 0xE0) ? 3 : (c >= 0xC0) ? 2 : 1;
-            chars++;
+        wstring desc = w.description;
+        if (!w.stopReason.empty())
+            desc += (desc.empty() ? L"" : L" — ") + wstring(L"سبب التوقف: ") + w.stopReason;
+        // Every body cell wraps, so the row must be as tall as the tallest cell
+        // needs at that column's fitted width: count the lines each cell wraps to
+        // and take the largest. One line is 15 points, plus 6 for the padding.
+        const wstring* cells[8] = { &w.number, &w.equipment, &w.type, &w.status, &w.shift,
+                                    &w.executors, &w.hours, &desc };
+        int lines = 1;
+        for (int c = 1; c <= 8; c++) {
+            double avail = (double)colW[c] - 1.5;
+            if (avail < 1.0) avail = 1.0;
+            int n = (int)(TextUnits(*cells[c - 1]) / avail + 0.999);
+            if (n > lines) lines = n;
         }
-        for (size_t k = 0; k < w.stopReason.size();) {
-            unsigned char c = (unsigned char)w.stopReason[k];
-            k += (c >= 0xF0) ? 4 : (c >= 0xE0) ? 3 : (c >= 0xC0) ? 2 : 1;
-            chars++;
-        }
-        const size_t perLine = 90;
-        int lines = (int)((chars + perLine - 1) / perLine);
-        if (lines < 1) lines = 1;
-        if (lines > 16) lines = 16;
-        int rowH = 15 * lines + 8;
+        if (lines > 20) lines = 20;
+        int rowH = 15 * lines + 6;
         char hb[64];
         sprintf_s(hb, sizeof(hb), "<row r=\"%d\" ht=\"%d\" customHeight=\"1\">", r, rowH);
         std::string line = hb;
@@ -290,8 +345,6 @@ bool WriteXlsxReport(const wstring& path, const biz::ReportDoc& doc, const wstri
         line += StrCell(5, r, w.shift, 4);
         line += StrCell(6, r, w.executors, 4);
         line += NumCell(7, r, _wtof(w.hours.c_str()), 6);
-        wstring desc = w.description;
-        if (!w.stopReason.empty()) desc += (desc.empty() ? L"" : L" — ") + wstring(L"سبب التوقف: ") + w.stopReason;
         line += StrCell(8, r, desc, 5);
         line += "</row>";
         rows += line;
@@ -300,12 +353,17 @@ bool WriteXlsxReport(const wstring& path, const biz::ReportDoc& doc, const wstri
     }
 
     // the total line
-    rows += "<row r=\"" + std::to_string(r) + "\">";
+    rows += "<row r=\"" + std::to_string(r) + "\" ht=\"22\" customHeight=\"1\">";
     rows += StrCell(1, r, L"الإجمالي", 8);
     for (int c = 2; c <= 6; c++) rows += "<c r=\"" + CellRef(c, r) + "\" s=\"8\"/>";
     rows += NumCell(7, r, total, 6);
     rows += StrCell(8, r, Fmt(L"عدد الأعمال: %d", (int)doc.works.size()), 8);
     rows += "</row>";
+
+    std::string colDefs;
+    for (int c = 1; c <= 8; c++)
+        colDefs += "<col min=\"" + std::to_string(c) + "\" max=\"" + std::to_string(c) +
+                   "\" width=\"" + std::to_string(colW[c]) + "\" customWidth=\"1\"/>";
 
     std::string sheet =
         "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>"
@@ -315,16 +373,7 @@ bool WriteXlsxReport(const wstring& path, const biz::ReportDoc& doc, const wstri
         "<pane ySplit=\"3\" topLeftCell=\"A4\" activePane=\"bottomLeft\" state=\"frozen\"/>"
         "</sheetView></sheetViews>"
         "<sheetFormatPr defaultRowHeight=\"18\"/>"
-        "<cols>"
-        "<col min=\"1\" max=\"1\" width=\"13\" customWidth=\"1\"/>"
-        "<col min=\"2\" max=\"2\" width=\"26\" customWidth=\"1\"/>"
-        "<col min=\"3\" max=\"3\" width=\"15\" customWidth=\"1\"/>"
-        "<col min=\"4\" max=\"4\" width=\"12\" customWidth=\"1\"/>"
-        "<col min=\"5\" max=\"5\" width=\"12\" customWidth=\"1\"/>"
-        "<col min=\"6\" max=\"6\" width=\"26\" customWidth=\"1\"/>"
-        "<col min=\"7\" max=\"7\" width=\"10\" customWidth=\"1\"/>"
-        "<col min=\"8\" max=\"8\" width=\"60\" customWidth=\"1\"/>"
-        "</cols>"
+        "<cols>" + colDefs + "</cols>"
         "<sheetData>" + rows + "</sheetData>"
         // CT_Worksheet fixes the order of these elements: autoFilter, then
         // mergeCells, then pageMargins. Excel rejects the sheet if they swap.

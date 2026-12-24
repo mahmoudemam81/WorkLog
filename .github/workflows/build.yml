@@ -165,11 +165,11 @@ jobs:
             if ($shots.Count -lt 6) { throw ('not all six screens were rendered at ' + $sz) }
           }
 
-      - name: Text quality variants (four rendering hints, six screens each)
+      - name: Text quality variants (0 default ClearType, 1-3 hints, 4 GDI DrawTextW)
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          foreach ($m in 0..3) {
+          foreach ($m in 0,1,2,3,4) {
             $dir = "dist\native\screens\textmode\mode-$m"
             New-Item -ItemType Directory -Force -Path $dir | Out-Null
             $p = Start-Process -FilePath 'dist\native\WorkLog.exe' -ArgumentList '--screenshots',$dir,'--shotsize','1280x820','--textmode',"$m" -PassThru -Wait

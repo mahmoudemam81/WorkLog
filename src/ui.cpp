@@ -147,14 +147,15 @@ void Table::Clamp() {
 }
 
 // ---------------- on-screen text quality ----------------
-// 0 ClearType + half pixel, 1 grey antialiasing + half pixel, 2 grey antialiasing,
-// 3 ClearType without the half pixel offset. 1 is the default: at 9pt the ClearType
-// colour fringes break Arabic stems into coloured dots and the words read as stuck
-// together, while grey antialiasing keeps the letters whole.
-static int g_textMode = 1;
+// 0 is the rendering the program has always used and stays the default: GDI+
+// DrawString, TextRenderingHintClearTypeGridFit, PixelOffsetModeHalf, Tahoma 9pt.
+// 1 grey antialiasing + half pixel, 2 grey antialiasing, 3 ClearType without the
+// half pixel offset, 4 GDI DrawTextW (TextRenderer) with the same Tahoma font and
+// size. Modes 1..4 exist only behind --textmode, for comparing renders.
+static int g_textMode = 0;
 static int g_shotW = 0, g_shotH = 0;
 
-void SetTextMode(int mode) { if (mode >= 0 && mode <= 3) g_textMode = mode; }
+void SetTextMode(int mode) { if (mode >= 0 && mode <= 4) g_textMode = mode; }
 void SetShotSize(int w, int h) { g_shotW = w; g_shotH = h; }
 
 void SetTextQuality(Graphics& g) {
@@ -177,6 +178,44 @@ void SetTextQuality(Graphics& g) {
         g.SetPixelOffsetMode(PixelOffsetModeHalf);
         break;
     }
+}
+
+// Mode 4: the same Tahoma, the same point size, the same box and alignment, but
+// drawn by GDI's DrawTextW (what a WinForms TextRenderer does) instead of GDI+
+// DrawString. GDI hints stems to the pixel grid with ClearType, GDI+ does not.
+// Only reachable through --textmode 4; the default path never comes here.
+static void DrawStrGdi(Graphics& g, const wstring& s, const Rect& r, Font* f, const Color& c,
+                       int align, int valign, bool wrap) {
+    if (!f || s.empty()) return;
+    HDC hdc = g.GetHDC();
+    if (!hdc) return;
+    LOGFONTW lf;
+    HFONT hf = nullptr;
+    if (f->GetLogFontW(&g, &lf) == Ok) {
+        lf.lfQuality = CLEARTYPE_QUALITY;
+        hf = CreateFontIndirectW(&lf);
+    }
+    HGDIOBJ old = hf ? SelectObject(hdc, hf) : nullptr;
+    SetBkMode(hdc, TRANSPARENT);
+    SetTextColor(hdc, RGB(c.GetR(), c.GetG(), c.GetB()));
+    UINT flags = DT_NOPREFIX;
+    if (wrap) {
+        flags |= DT_WORDBREAK;
+        if (valign == VA_TOP) flags |= DT_TOP;
+    } else {
+        flags |= DT_SINGLELINE | DT_END_ELLIPSIS;
+        flags |= (valign == VA_TOP) ? DT_TOP : DT_VCENTER;
+    }
+    if (HasArabic(s)) flags |= DT_RTLREADING;
+    switch (align) {
+    case AL_RIGHT: flags |= DT_RIGHT; break;
+    case AL_LEFT: flags |= DT_LEFT; break;
+    default: flags |= DT_CENTER; break;
+    }
+    RECT rc = { r.x, r.y, r.x + r.w, r.y + r.h };
+    DrawTextW(hdc, s.c_str(), (INT)s.size(), &rc, flags);
+    if (hf) { SelectObject(hdc, old); DeleteObject(hf); }
+    g.ReleaseHDC(hdc);
 }
 
 // ---------------- drawing ----------------
@@ -214,6 +253,7 @@ void StrokeRound(Graphics& g, const Rect& r, int radius, const Color& c, float w
 void DrawStr(Graphics& g, const wstring& s, const Rect& r, Font* f, const Color& c,
              int align, int valign) {
     if (!f || s.empty()) return;
+    if (g_textMode == 4) { DrawStrGdi(g, s, r, f, c, align, valign, false); return; }
     StringFormat sf;
     sf.SetFormatFlags(StringFormatFlagsNoWrap | StringFormatFlagsNoClip);
     if (HasArabic(s)) sf.SetFormatFlags(sf.GetFormatFlags() | StringFormatFlagsDirectionRightToLeft);
@@ -234,6 +274,7 @@ void DrawStr(Graphics& g, const wstring& s, const Rect& r, Font* f, const Color&
 void DrawStrWrap(Graphics& g, const wstring& s, const Rect& r, Font* f, const Color& c,
                  int align, int valign) {
     if (!f || s.empty()) return;
+    if (g_textMode == 4) { DrawStrGdi(g, s, r, f, c, align, valign, true); return; }
     StringFormat sf;
     sf.SetFormatFlags(0);
     if (HasArabic(s)) sf.SetFormatFlags(sf.GetFormatFlags() | StringFormatFlagsDirectionRightToLeft);
@@ -583,7 +624,6 @@ static void CreateFonts() {
     ZeroMemory(&lf, sizeof(lf));
     lf.lfHeight = -(LONG)(base * a.dpi / 72.0);
     lf.lfWeight = FW_NORMAL;
-    lf.lfQuality = (g_textMode == 0 || g_textMode == 3) ? CLEARTYPE_QUALITY : ANTIALIASED_QUALITY;
     lstrcpyW(lf.lfFaceName, L"Tahoma");
     g_uiFont = CreateFontIndirectW(&lf);
 }
