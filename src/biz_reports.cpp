@@ -114,6 +114,9 @@ bool biz::BuildDailyReport(Db& db, const wstring& date, ReportData& out, wstring
 
 bool biz::ExportCsv(const wstring& path, const ReportData& data, wstring& err) {
     std::string s;
+    // Excel splits columns by the list separator of the Windows language; this
+    // first line tells it to use the comma no matter the locale
+    s += "sep=,\r\n";
     s += WToUtf8(data.title) + "\r\n";
     for (size_t i = 0; i < data.headers.size(); i++) {
         if (i) s += ",";
@@ -141,7 +144,7 @@ bool biz::ExportCsv(const wstring& path, const ReportData& data, wstring& err) {
 wstring biz::BuildReportHtml(const ReportData& data) {
     wstring h;
     h += L"<!DOCTYPE html><html dir=\"rtl\" lang=\"ar\"><head><meta charset=\"utf-8\">";
-    h += L"<title>" + HtmlEscape(data.title) + L"</title><style>";
+    h += L"<title>" + HtmlEscape(data.title) + L" — " + HtmlEscape(data.subtitle) + L"</title><style>";
     h += L"body{font-family:Tahoma,Arial,sans-serif;background:#F3F6F8;color:#1F2A33;margin:0;padding:24px;}";
     h += L".sheet{background:#fff;border-radius:12px;padding:24px;max-width:1000px;margin:0 auto;";
     h += L"box-shadow:0 1px 4px rgba(0,0,0,.08);}";
@@ -155,6 +158,8 @@ wstring biz::BuildReportHtml(const ReportData& data) {
     h += L"@media print{body{background:#fff;padding:0}.bar{display:none}.sheet{box-shadow:none;border-radius:0}}";
     h += L"</style></head><body>";
     h += L"<div class=\"bar\"><button onclick=\"window.print()\">طباعة / حفظ PDF</button></div>";
+    // printing starts on its own; the button above stays as a fallback
+    h += L"<script>window.addEventListener('load',function(){setTimeout(function(){window.print();},400);});</script>";
     h += L"<div class=\"sheet\"><h1>" + HtmlEscape(data.title) + L"</h1>";
     h += L"<div class=\"sub\">" + HtmlEscape(data.subtitle) + L"</div>";
     h += L"<table><thead><tr>";

@@ -391,6 +391,37 @@ void TestHomeDateToForm() {
     a.homeDate = TodayIso();
 }
 
+// ---- 8b) no text field may sit on top of a button ----
+// a real EDIT window is always above the painted buttons: an overlap there makes
+// the button invisible and unclickable, and the button tests below would not see it
+static bool Overlaps(const Rect& p, const Rect& q) {
+    return p.x < q.x + q.w && q.x < p.x + p.w && p.y < q.y + q.h && q.y < p.y + p.h;
+}
+
+void TestNoFieldCoversButton() {
+    App& a = A();
+    bool ok = true;
+    wstring bad;
+    int pairs = 0;
+    for (int scr = 0; scr < SC_COUNT; scr++) {
+        Navigate(scr);
+        ComputeFrame();
+        LayoutScreen(scr);
+        for (size_t i = 0; i < a.fields.size(); i++) {
+            for (size_t k = 0; k < a.buttons.size(); k++) {
+                pairs++;
+                if (Overlaps(a.fields[i].r, a.buttons[k].r)) {
+                    ok = false;
+                    bad += Fmt(L"scr%d field%d/btn%d ", scr, a.fields[i].id, a.buttons[k].id);
+                }
+            }
+        }
+    }
+    Check(ok && pairs > 0, L"مفيش خانة إدخال بتغطي أي زر في أي شاشة",
+          Fmt(L"pairs=%d bad=%ls", pairs, bad.c_str()));
+    Navigate(SC_HOME);
+}
+
 // ---- 9) every button on every screen runs without breaking the screen ----
 void TestAllButtons() {
     App& a = A();
@@ -463,6 +494,7 @@ int RunUiSelfTests(const wstring& reportPath, wstring& out) {
     TestDialogLayout();
     TestFormResetsAfterSave();
     TestHomeDateToForm();
+    TestNoFieldCoversButton();
     TestAllButtons();
     out = g_out;
     out += L"===========================================================\r\n";

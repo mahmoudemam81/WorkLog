@@ -718,10 +718,11 @@ struct DetailsState {
     WorkOrder order;
     wstring executors;
     bool edit;
+    bool del;
     HWND hwnd;
-    Rect editR, closeR;
+    Rect editR, closeR, delR;
     int hoverBtn;
-    DetailsState() : edit(false), hwnd(nullptr), hoverBtn(0) {}
+    DetailsState() : edit(false), del(false), hwnd(nullptr), hoverBtn(0) {}
 };
 DetailsState g_det;
 bool g_detClassReady = false;
@@ -732,6 +733,7 @@ void DetLayout(HWND hwnd) {
     int pad = S(20);
     g_det.editR = Rect(rc.right - pad - S(150), rc.bottom - S(50), S(150), S(36));
     g_det.closeR = Rect(rc.right - pad - S(150) - S(10) - S(110), rc.bottom - S(50), S(110), S(36));
+    g_det.delR = Rect(g_det.closeR.x - S(10) - S(150), rc.bottom - S(50), S(150), S(36));
 }
 
 void DetPaint(HWND hwnd) {
@@ -791,8 +793,10 @@ void DetPaint(HWND hwnd) {
         }
         Button ed; ed.id = 1; ed.r = g_det.editR; ed.label = L"تعديل العمل"; ed.kind = 0; ed.enabled = true;
         Button cl; cl.id = 2; cl.r = g_det.closeR; cl.label = L"إغلاق"; cl.kind = 1; cl.enabled = true;
+        Button dl; dl.id = 3; dl.r = g_det.delR; dl.label = L"حذف العمل"; dl.kind = 2; dl.enabled = true;
         DrawButton(g, ed, g_det.hoverBtn == 1);
         DrawButton(g, cl, g_det.hoverBtn == 2);
+        DrawButton(g, dl, g_det.hoverBtn == 3);
     }
     BitBlt(hdc, 0, 0, rc.right, rc.bottom, mem, 0, 0, SRCCOPY);
     SelectObject(mem, old);
@@ -809,12 +813,14 @@ LRESULT CALLBACK DetailsProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         int hb = 0;
         if (g_det.editR.Has(x, y)) hb = 1;
         else if (g_det.closeR.Has(x, y)) hb = 2;
+        else if (g_det.delR.Has(x, y)) hb = 3;
         if (hb != g_det.hoverBtn) { g_det.hoverBtn = hb; InvalidateRect(hwnd, nullptr, FALSE); }
         return 0;
     }
     case WM_LBUTTONDOWN: {
         int x = GET_X_LPARAM(lp), y = GET_Y_LPARAM(lp);
         if (g_det.editR.Has(x, y)) { g_det.edit = true; DestroyWindow(hwnd); return 0; }
+        if (g_det.delR.Has(x, y)) { g_det.del = true; DestroyWindow(hwnd); return 0; }
         if (g_det.closeR.Has(x, y)) { DestroyWindow(hwnd); return 0; }
         return 0;
     }
@@ -827,9 +833,10 @@ LRESULT CALLBACK DetailsProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
 
 }  // namespace
 
-void ShowOrderDetails(HWND parent, const WorkOrder& o, bool& editRequested) {
+void ShowOrderDetails(HWND parent, const WorkOrder& o, bool& editRequested, bool& deleteRequested) {
     App& a = A();
     editRequested = false;
+    deleteRequested = false;
     if (a.testMode) return;
     if (!g_detClassReady) {
         WNDCLASSEXW wc;
@@ -844,6 +851,7 @@ void ShowOrderDetails(HWND parent, const WorkOrder& o, bool& editRequested) {
     }
     g_det.order = o;
     g_det.edit = false;
+    g_det.del = false;
     g_det.hoverBtn = 0;
     g_det.executors.clear();
     {
@@ -876,6 +884,7 @@ void ShowOrderDetails(HWND parent, const WorkOrder& o, bool& editRequested) {
         CaptureWindowTo(g_det.hwnd, path);
         DestroyWindow(g_det.hwnd);
         editRequested = false;
+        deleteRequested = false;
         return;
     }
     MSG msg;
@@ -884,6 +893,7 @@ void ShowOrderDetails(HWND parent, const WorkOrder& o, bool& editRequested) {
         DispatchMessageW(&msg);
     }
     editRequested = g_det.edit;
+    deleteRequested = g_det.del;
 }
 
 }  // namespace ui

@@ -356,9 +356,11 @@ void OnClick(int x, int y, bool right) {
             InvalidateRect(a.hwnd, nullptr, FALSE);
             // picking a row opens the full work card: description, stop reason,
             // executors, hours, machine, shift and date
-            bool edit = false;
-            ShowOrderDetails(a.hwnd, a.logRows[row], edit);
+            bool edit = false, del = false;
+            wstring pickId = a.logRows[row].id, pickNumber = a.logRows[row].number;
+            ShowOrderDetails(a.hwnd, a.logRows[row], edit, del);
             if (edit) ActEditSelectedOrder();
+            else if (del) ActDeleteOrderById(pickId, pickNumber);
         }
         return;
     }
@@ -540,7 +542,38 @@ void ActDeleteSelectedOrder() {
     a.logSel = -1;
     LoadLog();
     LoadHome();
-    SetStatus(msg);
+    SetStatus(msg + L" — تقدر ترجعه من «المحذوفات» جوه سجل الأعمال");
+    InvalidateRect(a.hwnd, nullptr, FALSE);
+}
+
+void ActDeleteOrderById(const wstring& id, const wstring& number) {
+    App& a = A();
+    if (!AskBox(L"نقل العمل " + number + L" إلى المحذوفات؟")) return;
+    wstring err, msg;
+    if (!biz::DeleteOrder(a.db, id, err, msg)) { ErrorBox(err.empty() ? msg : err); return; }
+    a.homeSel = -1;
+    a.logSel = -1;
+    LoadHome();
+    LoadLog();
+    SetStatus(L"تم نقل العمل " + number + L" إلى المحذوفات — تقدر ترجعه من «المحذوفات» جوه سجل الأعمال");
+    InvalidateRect(a.hwnd, nullptr, FALSE);
+}
+
+void ActDeleteSelectedHomeOrder() {
+    App& a = A();
+    if (a.homeSel < 0 || a.homeSel >= (int)a.homeOrders.size()) {
+        ErrorBox(L"اختر عملاً من جدول اليوم أولًا.");
+        return;
+    }
+    WorkOrder o = a.homeOrders[a.homeSel];
+    if (!AskBox(L"نقل العمل " + o.number + L" إلى المحذوفات؟")) return;
+    wstring err, msg;
+    if (!biz::DeleteOrder(a.db, o.id, err, msg)) { ErrorBox(err.empty() ? msg : err); return; }
+    a.homeSel = -1;
+    a.logSel = -1;
+    LoadHome();
+    LoadLog();
+    SetStatus(L"تم نقل العمل " + o.number + L" إلى المحذوفات — تقدر ترجعه من «المحذوفات» جوه سجل الأعمال");
     InvalidateRect(a.hwnd, nullptr, FALSE);
 }
 
@@ -578,10 +611,39 @@ void ActMarkDayNoWork() {
     InfoBox(msg);
 }
 
-static wstring ReportHtmlPath(const wstring& name) {
+// every print writes a brand new file: with one fixed name the browser kept
+// showing the report it had opened before, never the one being printed now
+static wstring WriteReportFile(const wstring& prefix, const wstring& html, wstring& err) {
     wstring folder = JoinPath(ExeFolder(), L"data");
     EnsureFolder(folder);
-    return JoinPath(folder, name);
+    wstring path = JoinPath(folder, prefix + L"-" + TimestampForFile() + L".html");
+    std::string utf = WToUtf8(html);
+    HANDLE h = CreateFileW(path.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS,
+                           FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (h == INVALID_HANDLE_VALUE) { err = L"تعذر إنشاء ملف التقرير."; return wstring(); }
+    DWORD written = 0;
+    WriteFile(h, utf.data(), (DWORD)utf.size(), &written, nullptr);
+    CloseHandle(h);
+    // older reports of the same kind are of no use now
+    WIN32_FIND_DATAW fd;
+    HANDLE f = FindFirstFileW(JoinPath(folder, prefix + L"-*.html").c_str(), &fd);
+    if (f != INVALID_HANDLE_VALUE) {
+        do {
+            wstring old = JoinPath(folder, fd.cFileName);
+            if (old != path) DeleteFileW(old.c_str());
+        } while (FindNextFileW(f, &fd));
+        FindClose(f);
+    }
+    DeleteFileW(JoinPath(folder, L"report-daily.html").c_str());
+    DeleteFileW(JoinPath(folder, L"report-log.html").c_str());
+    return path;
+}
+
+static void ShowExportDone(const wstring& path) {
+    if (AskBox(L"تم تصدير الملف:\n" + path + L"\n\nهل تفتحه الآن؟")) {
+        wstring err;
+        if (!biz::OpenInBrowser(path, err)) ErrorBox(err);
+    }
 }
 
 void ActHomePrint() {
@@ -589,13 +651,8 @@ void ActHomePrint() {
     biz::ReportData data;
     wstring err;
     if (!biz::BuildDailyReport(a.db, a.homeDate, data, err)) { ErrorBox(err); return; }
-    wstring path = ReportHtmlPath(L"report-daily.html");
-    std::string html = WToUtf8(biz::BuildReportHtml(data));
-    HANDLE h = CreateFileW(path.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
-    if (h == INVALID_HANDLE_VALUE) { ErrorBox(L"تعذر إنشاء ملف التقرير."); return; }
-    DWORD written = 0;
-    WriteFile(h, html.data(), (DWORD)html.size(), &written, nullptr);
-    CloseHandle(h);
+    wstring path = WriteReportFile(L"report-home", biz::BuildReportHtml(data), err);
+    if (path.empty()) { ErrorBox(err); return; }
     if (!biz::OpenInBrowser(path, err)) ErrorBox(err);
 }
 
@@ -608,7 +665,7 @@ void ActHomeCsv() {
     if (!SaveFileDialog(a.hwnd, L"تصدير أعمال اليوم", L"work-" + a.homeDate + L".csv",
                         L"CSV Files\0*.csv\0All Files\0*.*\0", path)) return;
     if (!biz::ExportCsv(path, data, err)) { ErrorBox(err); return; }
-    InfoBox(L"تم تصدير الملف:\n" + path);
+    ShowExportDone(path);
 }
 
 void ActLogCsv() {
@@ -643,14 +700,33 @@ void ActLogCsv() {
                         L"CSV Files\0*.csv\0All Files\0*.*\0", path)) return;
     wstring err;
     if (!biz::ExportCsv(path, data, err)) { ErrorBox(err); return; }
-    InfoBox(L"تم تصدير الملف:\n" + path);
+    ShowExportDone(path);
+}
+
+static wstring LogFilterNote() {
+    App& a = A();
+    wstring s;
+    if (!a.logEquipId.empty()) {
+        for (size_t i = 0; i < a.equipment.size(); i++)
+            if (a.equipment[i].id == a.logEquipId) s += L" — المعدة: " + a.equipment[i].name;
+    }
+    if (!a.logType.empty()) s += L" — نوع العمل: " + a.logType;
+    if (!a.logStatus.empty()) s += L" — الحالة: " + a.logStatus;
+    if (!a.logExecId.empty()) {
+        for (size_t i = 0; i < a.executors.size(); i++)
+            if (a.executors[i].id == a.logExecId) s += L" — المنفذ: " + a.executors[i].name;
+    }
+    if (!a.logSearch.empty()) s += L" — بحث: " + a.logSearch;
+    if (a.logTrash) s += L" — المحذوفات فقط";
+    return s;
 }
 
 void ActLogPrint() {
     App& a = A();
     biz::ReportData data;
-    data.title = L"سجل الأعمال";
-    data.subtitle = Fmt(L"من %s إلى %s", DateWithDay(a.logFrom).c_str(), DateWithDay(a.logTo).c_str());
+    data.title = a.logTrash ? wstring(L"سجل الأعمال — المحذوفات") : wstring(L"سجل الأعمال");
+    data.subtitle = Fmt(L"من %s إلى %s", DateWithDay(a.logFrom).c_str(), DateWithDay(a.logTo).c_str())
+                    + LogFilterNote();
     data.headers.push_back(L"رقم العمل");
     data.headers.push_back(L"التاريخ");
     data.headers.push_back(L"المعدة");
@@ -673,14 +749,9 @@ void ActLogPrint() {
         data.rows.push_back(r);
     }
     data.footer = Fmt(L"عدد السجلات: %d", (int)data.rows.size());
-    wstring path = ReportHtmlPath(L"report-log.html");
-    std::string html = WToUtf8(biz::BuildReportHtml(data));
-    HANDLE h = CreateFileW(path.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
-    if (h == INVALID_HANDLE_VALUE) { ErrorBox(L"تعذر إنشاء ملف التقرير."); return; }
-    DWORD written = 0;
-    WriteFile(h, html.data(), (DWORD)html.size(), &written, nullptr);
-    CloseHandle(h);
     wstring err;
+    wstring path = WriteReportFile(L"report-log", biz::BuildReportHtml(data), err);
+    if (path.empty()) { ErrorBox(err); return; }
     if (!biz::OpenInBrowser(path, err)) ErrorBox(err);
 }
 
@@ -689,13 +760,8 @@ void ActReportPrint() {
     biz::ReportData data;
     wstring err;
     if (!biz::BuildDailyReport(a.db, a.repDate, data, err)) { ErrorBox(err); return; }
-    wstring path = ReportHtmlPath(L"report-daily.html");
-    std::string html = WToUtf8(biz::BuildReportHtml(data));
-    HANDLE h = CreateFileW(path.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
-    if (h == INVALID_HANDLE_VALUE) { ErrorBox(L"تعذر إنشاء ملف التقرير."); return; }
-    DWORD written = 0;
-    WriteFile(h, html.data(), (DWORD)html.size(), &written, nullptr);
-    CloseHandle(h);
+    wstring path = WriteReportFile(L"report-day", biz::BuildReportHtml(data), err);
+    if (path.empty()) { ErrorBox(err); return; }
     if (!biz::OpenInBrowser(path, err)) ErrorBox(err);
 }
 
@@ -708,7 +774,7 @@ void ActReportCsv() {
     if (!SaveFileDialog(a.hwnd, L"تصدير التقرير", L"report-" + a.repDate + L".csv",
                         L"CSV Files\0*.csv\0All Files\0*.*\0", path)) return;
     if (!biz::ExportCsv(path, data, err)) { ErrorBox(err); return; }
-    InfoBox(L"تم تصدير الملف:\n" + path);
+    ShowExportDone(path);
 }
 
 void ActEquipmentAdd() {
@@ -997,6 +1063,7 @@ void RunCommand(int id) {
     case ID_HOME_NOWORK: ActMarkDayNoWork(); break;
     case ID_HOME_PRINT: ActHomePrint(); break;
     case ID_HOME_CSV: ActHomeCsv(); break;
+    case ID_HOME_DELETE: ActDeleteSelectedHomeOrder(); break;
 
     case ID_NEW_DATE: {
         wstring iso;

@@ -105,6 +105,8 @@ void LayoutScreen(int screen) {
         AddButton(ID_HOME_NOWORK, Rect(x2 - gap - S(130) - gap - S(130), y, S(130), bh), L"لا يوجد أعمال", 1);
         AddButton(ID_HOME_CSV, Rect(c.x, y, S(110), bh), L"تصدير CSV", 3);
         AddButton(ID_HOME_PRINT, Rect(c.x + S(110) + gap, y, S(90), bh), L"طباعة", 3);
+        // a work recorded by mistake is deleted right here, not only in the log
+        AddButton(ID_HOME_DELETE, Rect(c.x + S(110) + gap * 2 + S(90), y, S(90), bh), L"حذف", 2);
 
         int cy = y + bh + gap;
         int cardW = (c.w - gap * 3) / 4;
@@ -193,7 +195,6 @@ void LayoutScreen(int screen) {
         int y2 = y + S(60);
         AddButton(ID_LOG_STATUS, Rect(c.right() - w1, y2, w1, bh), DropdownLabel(ID_LOG_STATUS), 4);
         AddButton(ID_LOG_EXEC, Rect(c.right() - w1 * 2 - gap, y2, w1, bh), DropdownLabel(ID_LOG_EXEC), 4);
-        AddField(ID_LOG_SEARCH, Rect(c.right() - w1 * 4 - gap * 3, y2, w1 * 2 + gap, bh), a.logSearch);
         AddButton(ID_LOG_TRASH, Rect(c.x, y2, S(130), bh), a.logTrash ? L"عرض السجل" : L"المحذوفات", 3);
         AddButton(ID_LOG_EDIT, Rect(c.x + S(130) + gap, y2, S(90), bh), L"تعديل", 1);
         if (a.logTrash) {
@@ -204,7 +205,12 @@ void LayoutScreen(int screen) {
         AddButton(ID_LOG_CSV, Rect(c.x, y + S(20), S(110), bh), L"تصدير CSV", 3);
         AddButton(ID_LOG_PRINT, Rect(c.x + S(110) + gap, y + S(20), S(90), bh), L"طباعة", 3);
 
-        int ty = y2 + bh + gap;
+        // the search box gets its own row: as a real EDIT window it used to sit on
+        // top of «المحذوفات» / «تعديل» / «حذف» and swallow their clicks
+        int y3 = y2 + bh + gap;
+        AddField(ID_LOG_SEARCH, Rect(c.right() - S(420), y3, S(420), bh), a.logSearch);
+
+        int ty = y3 + bh + gap;
         int pagerH = S(40);
         g_logTable = Rect(c.x, ty, c.w, c.bottom() - ty - pagerH);
         vector<Column> cols;

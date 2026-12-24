@@ -29,7 +29,7 @@ enum {
     // لوحة اليوم
     ID_HOME_PREV = 1100, ID_HOME_NEXT = 1101, ID_HOME_TODAY = 1102, ID_HOME_DATE = 1103,
     ID_HOME_NEW = 1110, ID_HOME_NOWORK = 1111, ID_HOME_PRINT = 1112, ID_HOME_CSV = 1113,
-    ID_HOME_ROW = 1114,
+    ID_HOME_ROW = 1114, ID_HOME_DELETE = 1115,
     // تسجيل عمل
     ID_NEW_DATE = 1200, ID_NEW_DATE_NEXT = 1201, ID_NEW_SHIFT = 1202, ID_NEW_STATUS = 1203,
     ID_NEW_EQUIP = 1204, ID_NEW_TYPE = 1205, ID_NEW_DESC = 1206, ID_NEW_HOURS = 1207,
@@ -299,7 +299,7 @@ bool ShowDatePicker(HWND parent, const wstring& currentIso, wstring& outIso);
 void DialogSizeForClient(DWORD style, DWORD exStyle, int clientW, int clientH, int& winW, int& winH);
 void ComputeFormRects(int fieldCount, int clientW, int clientH, vector<Rect>& boxes,
                       Rect& okRect, Rect& cancelRect);
-void ShowOrderDetails(HWND parent, const WorkOrder& o, bool& editRequested);
+void ShowOrderDetails(HWND parent, const WorkOrder& o, bool& editRequested, bool& deleteRequested);
 
 // actions
 void ActNewOrder();
@@ -307,6 +307,8 @@ void ActEditSelectedOrder();
 void ActSaveOrder();
 void ActClearForm();
 void ActDeleteSelectedOrder();
+void ActDeleteSelectedHomeOrder();
+void ActDeleteOrderById(const wstring& id, const wstring& number);
 void ActRestoreSelectedOrder();
 void ActMarkDayNoWork();
 void ActHomePrint();

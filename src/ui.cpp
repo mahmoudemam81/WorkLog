@@ -916,6 +916,14 @@ static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         OnWheel(GET_WHEEL_DELTA_WPARAM(wp));
         return 0;
     }
+    case WM_KEYDOWN: {
+        // Delete removes the row picked in the daily sheet or in the log
+        if (wp == VK_DELETE) {
+            if (a.screen == SC_LOG) { ActDeleteSelectedOrder(); return 0; }
+            if (a.screen == SC_HOME) { ActDeleteSelectedHomeOrder(); return 0; }
+        }
+        break;
+    }
     case WM_COMMAND: {
         int id = LOWORD(wp);
         int code = HIWORD(wp);

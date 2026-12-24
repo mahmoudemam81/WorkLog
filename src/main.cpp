@@ -211,8 +211,8 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE hPrev, LPWSTR lpCmdLine, int nCmd
         LoadLog();
         if (!a.logRows.empty()) {
             a.dialogShot = JoinPath(dialogShotFolder, L"dialog-details.png");
-            bool edit = false;
-            ShowOrderDetails(a.hwnd, a.logRows[0], edit);
+            bool edit = false, del = false;
+            ShowOrderDetails(a.hwnd, a.logRows[0], edit, del);
         }
         a.dialogShot.clear();
     } else if (!uiTestPath.empty()) {
