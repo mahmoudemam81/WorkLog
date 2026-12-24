@@ -432,11 +432,10 @@ void VisualGlyphs(const wstring& line, std::vector<Glyph>& out) {
     for (size_t i = runs.size(); i-- > 0;) {
         std::vector<Glyph> gs;
         ShapeRun(runs[i].text, runs[i].dir == D_RTL, gs);
-        if (runs[i].dir == D_RTL) {
-            for (size_t k = gs.size(); k-- > 0;) out.push_back(gs[k]);
-        } else {
-            for (size_t k = 0; k < gs.size(); k++) out.push_back(gs[k]);
-        }
+        // HarfBuzz hands the glyphs back in visual order already, leftmost first,
+        // whichever direction the run runs in. Reversing them here flipped the
+        // whole line.
+        for (size_t k = 0; k < gs.size(); k++) out.push_back(gs[k]);
     }
 }
 
