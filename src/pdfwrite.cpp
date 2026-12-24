@@ -156,6 +156,18 @@ Ttf g_font;
 bool g_fontTried = false;
 
 wstring g_fontError;
+wstring g_stagePath;
+
+void Stage(const wchar_t* what) {
+    if (g_stagePath.empty()) return;
+    HANDLE h = CreateFileW(g_stagePath.c_str(), FILE_APPEND_DATA, FILE_SHARE_READ, nullptr,
+                           OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (h == INVALID_HANDLE_VALUE) return;
+    std::string u = WToUtf8(wstring(what) + L"\n");
+    DWORD w = 0;
+    WriteFile(h, u.data(), (DWORD)u.size(), &w, nullptr);
+    CloseHandle(h);
+}
 
 bool LoadFont() {
     if (g_fontTried) return g_font.loaded_ok;
@@ -479,28 +491,32 @@ struct Pdf {
 struct Page {
     std::string content;
     void rect(double x, double y, double w, double h, bool fill, unsigned rgb, double radius) {
-        char b[256];
+        (void)rgb;
+        char n[32];
+        std::string path;
         if (radius <= 0.01) {
-            sprintf_s(b, sizeof(b), "%.2f %.2f %.2f %.2f re %s\n", x, y, w, h,
-                      fill ? "f" : "S");
-            content += b;
+            sprintf_s(n, sizeof(n), "%.2f %.2f %.2f %.2f re %s\n", x, y, w, h, fill ? "f" : "S");
+            content += n;
             return;
         }
         double k = 0.5523 * radius;
-        sprintf_s(b, sizeof(b),
-                  "%.2f %.2f m\n"
-                  "%.2f %.2f %.2f %.2f %.2f %.2f c\n"
-                  "%.2f %.2f %.2f %.2f %.2f %.2f c\n"
-                  "%.2f %.2f %.2f %.2f %.2f %.2f c\n"
-                  "%.2f %.2f %.2f %.2f %.2f %.2f c\nh %s\n",
-                  x + w - radius, y,
-                  x + w - radius + k, y, x + w, y + radius - k, x + w, y + radius,
-                  x + w, y + h - radius + k, x + w - radius + k, y + h, x + w - radius, y + h,
-                  x + radius + k, y + h, x + radius, y + h - radius + k, x + radius, y + h - radius,
-                  x + radius, y + radius + k, x + radius - k, y + radius, x + radius, y + radius,
-                  x + radius, y, x + w - radius - k, y, x + w - radius, y,
-                  fill ? "f" : "S");
-        content += b;
+        struct P2 { double x, y; };
+        P2 pts[4][3] = {
+            { { x + w - radius, y }, { x + w - radius + k, y }, { x + w, y + radius - k } },
+            { { x + w, y + h - radius + k }, { x + w - radius + k, y + h }, { x + w - radius, y + h } },
+            { { x + radius + k, y + h }, { x + radius, y + h - radius + k }, { x + radius, y + h - radius } },
+            { { x + radius, y + radius + k }, { x + radius - k, y + radius }, { x + radius, y + radius } },
+        };
+        sprintf_s(n, sizeof(n), "%.2f %.2f m\n", x + w - radius, y);
+        path += n;
+        for (int i = 0; i < 4; i++) {
+            sprintf_s(n, sizeof(n), "%.2f %.2f %.2f %.2f %.2f %.2f c\n",
+                      pts[i][0].x, pts[i][0].y, pts[i][1].x, pts[i][1].y, pts[i][2].x, pts[i][2].y);
+            path += n;
+        }
+        path += "h ";
+        path += fill ? "f\n" : "S\n";
+        content += path;
     }
     void fillColor(unsigned rgb) {
         char b[64];
@@ -593,6 +609,7 @@ const unsigned kInk = 0x1F2A33, kMuted = 0x5B6B7A, kNavy = 0x17233A, kAccent = 0
 const unsigned kBorder = 0xDCE4EA, kSoft = 0xF3F6F8, kWarnBg = 0xFFF7ED, kWarnInk = 0x9A3412;
 
 bool BuildPdf(const biz::ReportDoc& doc, const wstring& printedOn, std::string& out, wstring& err) {
+    Stage(L"font");
     if (!LoadFont()) {
         err = L"خط التقرير غير موجود في البرنامج." + g_fontError;
         return false;
@@ -725,6 +742,7 @@ bool BuildPdf(const biz::ReportDoc& doc, const wstring& printedOn, std::string& 
         y = cardTop + cardH + 8;
     }
 
+    Stage(L"layout done");
     // ---- footers (page n of m) once the page count is known
     int total = (int)d.pages.size();
     for (size_t i = 0; i < d.pages.size(); i++) {
@@ -770,6 +788,7 @@ bool BuildPdf(const biz::ReportDoc& doc, const wstring& printedOn, std::string& 
         }
     }
 
+    Stage(L"footers done");
     // ---- assemble the file with fixed object numbers
     Pdf pdf;
     pdf.out = "%PDF-1.4\n%\xE2\xE3\xCF\xD3\n";
@@ -894,6 +913,7 @@ bool BuildPdf(const biz::ReportDoc& doc, const wstring& printedOn, std::string& 
         pdf.offs = offs;
         pdf.count = (int)offs.size();
     }
+    Stage(L"objects done");
     char root[32];
     sprintf_s(root, sizeof(root), "%d 0 R", catalog);
     pdf.Finish(root);
@@ -904,16 +924,22 @@ bool BuildPdf(const biz::ReportDoc& doc, const wstring& printedOn, std::string& 
 }  // namespace
 
 bool WriteReportPdf(const wstring& path, const biz::ReportDoc& doc, wstring& err) {
+    g_stagePath = path + L".log";
+    DeleteFileW(g_stagePath.c_str());
+    Stage(L"start");
     wstring stamp = DateWithDay(TodayIso());
     std::string bytes;
-    if (!BuildPdf(doc, stamp, bytes, err)) return false;
+    if (!BuildPdf(doc, stamp, bytes, err)) { Stage(L"build failed"); return false; }
+    Stage(L"built");
     HANDLE h = CreateFileW(path.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS,
                            FILE_ATTRIBUTE_NORMAL, nullptr);
     if (h == INVALID_HANDLE_VALUE) { err = L"تعذر إنشاء ملف الـPDF: " + path; return false; }
     DWORD written = 0;
     BOOL ok = WriteFile(h, bytes.data(), (DWORD)bytes.size(), &written, nullptr);
     CloseHandle(h);
-    if (!ok || written != bytes.size()) { err = L"تعذر كتابة ملف الـPDF."; return false; }
+    if (!ok || written != bytes.size()) { err = L"تعذر كتابة ملف الـPDF."; Stage(L"write failed"); return false; }
+    Stage(L"done");
+    DeleteFileW(g_stagePath.c_str());
     return true;
 }
 
