@@ -253,6 +253,13 @@ void StrokeRound(Gdiplus::Graphics& g, const Rect& r, int radius, const Gdiplus:
 void FillRect(Gdiplus::Graphics& g, const Rect& r, const Gdiplus::Color& c);
 void DrawStr(Gdiplus::Graphics& g, const wstring& s, const Rect& r, Gdiplus::Font* f,
              const Gdiplus::Color& c, int align, int valign = VA_CENTER);
+// on-screen text quality. The whole interface draws its text with
+// Graphics::DrawString, so this one hint decides how every label, table cell and
+// dialog looks. --textmode picks a variant (used to compare them side by side).
+void SetTextQuality(Gdiplus::Graphics& g);
+void SetTextMode(int mode);
+void SetShotSize(int w, int h);
+
 void DrawStrWrap(Gdiplus::Graphics& g, const wstring& s, const Rect& r, Gdiplus::Font* f,
                  const Gdiplus::Color& c, int align, int valign = VA_CENTER);
 void DrawPill(Gdiplus::Graphics& g, const Rect& cell, const wstring& text,

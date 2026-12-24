@@ -137,6 +137,8 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE hPrev, LPWSTR lpCmdLine, int nCmd
     wstring reportDemoFolder;
     wstring screenArg;
     wstring sizeArg;
+    wstring textModeArg;
+    wstring shotSizeArg;
     bool shotMode = false;
     for (int i = 1; i < argc; i++) {
         if (lstrcmpiW(argv[i], L"--screenshots") == 0 && i + 1 < argc) {
@@ -167,7 +169,20 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE hPrev, LPWSTR lpCmdLine, int nCmd
         } else if (lstrcmpiW(argv[i], L"--size") == 0 && i + 1 < argc) {
             sizeArg = argv[i + 1];
             i++;
+        } else if (lstrcmpiW(argv[i], L"--textmode") == 0 && i + 1 < argc) {
+            textModeArg = argv[i + 1];
+            i++;
+        } else if (lstrcmpiW(argv[i], L"--shotsize") == 0 && i + 1 < argc) {
+            shotSizeArg = argv[i + 1];
+            i++;
         }
+    }
+    if (!textModeArg.empty()) ui::SetTextMode(_wtoi(textModeArg.c_str()));
+    if (!shotSizeArg.empty()) {
+        size_t x = shotSizeArg.find(L'x');
+        if (x != wstring::npos)
+            ui::SetShotSize(_wtoi(shotSizeArg.substr(0, x).c_str()),
+                            _wtoi(shotSizeArg.substr(x + 1).c_str()));
     }
 
     ApplyTheme(WL_THEME_DEFAULT);

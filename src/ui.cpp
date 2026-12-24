@@ -121,6 +121,39 @@ void Table::Clamp() {
     if (scroll > maxScroll) scroll = maxScroll;
 }
 
+// ---------------- on-screen text quality ----------------
+// 0 ClearType + half pixel, 1 grey antialiasing + half pixel, 2 grey antialiasing,
+// 3 ClearType without the half pixel offset. 1 is the default: at 9pt the ClearType
+// colour fringes break Arabic stems into coloured dots and the words read as stuck
+// together, while grey antialiasing keeps the letters whole.
+static int g_textMode = 1;
+static int g_shotW = 0, g_shotH = 0;
+
+void SetTextMode(int mode) { if (mode >= 0 && mode <= 3) g_textMode = mode; }
+void SetShotSize(int w, int h) { g_shotW = w; g_shotH = h; }
+
+void SetTextQuality(Graphics& g) {
+    g.SetSmoothingMode(SmoothingModeAntiAlias);
+    switch (g_textMode) {
+    case 0:
+        g.SetTextRenderingHint(TextRenderingHintClearTypeGridFit);
+        g.SetPixelOffsetMode(PixelOffsetModeHalf);
+        break;
+    case 2:
+        g.SetTextRenderingHint(TextRenderingHintAntiAliasGridFit);
+        g.SetPixelOffsetMode(PixelOffsetModeNone);
+        break;
+    case 3:
+        g.SetTextRenderingHint(TextRenderingHintClearTypeGridFit);
+        g.SetPixelOffsetMode(PixelOffsetModeNone);
+        break;
+    default:
+        g.SetTextRenderingHint(TextRenderingHintAntiAliasGridFit);
+        g.SetPixelOffsetMode(PixelOffsetModeHalf);
+        break;
+    }
+}
+
 // ---------------- drawing ----------------
 void FillRect(Graphics& g, const Rect& r, const Color& c) {
     SolidBrush b(c);
@@ -497,9 +530,7 @@ void Paint(HWND hwnd) {
     HGDIOBJ old = SelectObject(memDC, bmp);
     {
         Graphics g(memDC);
-        g.SetSmoothingMode(SmoothingModeAntiAlias);
-        g.SetTextRenderingHint(TextRenderingHintClearTypeGridFit);
-        g.SetPixelOffsetMode(PixelOffsetModeHalf);
+        SetTextQuality(g);
         a.width = w;
         a.height = h;
         DrawFrame(g);
@@ -527,6 +558,7 @@ static void CreateFonts() {
     ZeroMemory(&lf, sizeof(lf));
     lf.lfHeight = -(LONG)(base * a.dpi / 72.0);
     lf.lfWeight = FW_NORMAL;
+    lf.lfQuality = (g_textMode == 0 || g_textMode == 3) ? CLEARTYPE_QUALITY : ANTIALIASED_QUALITY;
     lstrcpyW(lf.lfFaceName, L"Tahoma");
     g_uiFont = CreateFontIndirectW(&lf);
 }
@@ -697,15 +729,13 @@ void RenderScreenToPng(const wstring& path) {
     App& a = A();
     CLSID pngClsid;
     if (GetEncoderClsid(L"image/png", &pngClsid) < 0) return;
-    int w = S(1280), h = S(820);
+    int w = g_shotW > 0 ? g_shotW : S(1280), h = g_shotH > 0 ? g_shotH : S(820);
     a.width = w;
     a.height = h;
     Bitmap bmp(w, h, PixelFormat32bppARGB);
     {
         Graphics g(&bmp);
-        g.SetSmoothingMode(SmoothingModeAntiAlias);
-        g.SetTextRenderingHint(TextRenderingHintClearTypeGridFit);
-        g.SetPixelOffsetMode(PixelOffsetModeHalf);
+        SetTextQuality(g);
         DrawFrame(g);
         DrawContent(g);
     }

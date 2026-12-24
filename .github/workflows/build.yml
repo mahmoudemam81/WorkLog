@@ -148,17 +148,35 @@ jobs:
           $bmp.Save((Join-Path (Get-Location) 'dist\native\screens\icon-from-exe.png'), [System.Drawing.Imaging.ImageFormat]::Png)
           Write-Host ("icon resource: " + $ico.Width + "x" + $ico.Height)
 
-      - name: Screenshots (all six screens)
+      - name: Screenshots (all six screens at 1280, 980 and 1600)
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          $dir = "dist\native\screens\default"
-          New-Item -ItemType Directory -Force -Path $dir | Out-Null
-          $pd = Start-Process -FilePath 'dist\native\WorkLog.exe' -ArgumentList '--screenshots',$dir -PassThru -Wait
-          Write-Host ("screenshots exit " + $pd.ExitCode)
-          $shots = Get-ChildItem $dir -Filter *.png -ErrorAction SilentlyContinue
-          Write-Host ("  shots: " + $shots.Count)
-          if ($shots.Count -lt 6) { throw 'not all six screens were rendered' }
+          $sizes = [ordered]@{ '1280x820' = 'dist\native\screens\default';
+                               '980x680'  = 'dist\native\screens\default-980';
+                               '1600x1000' = 'dist\native\screens\default-1600' }
+          foreach ($sz in $sizes.Keys) {
+            $dir = $sizes[$sz]
+            New-Item -ItemType Directory -Force -Path $dir | Out-Null
+            $pd = Start-Process -FilePath 'dist\native\WorkLog.exe' -ArgumentList '--screenshots',$dir,'--shotsize',$sz -PassThru -Wait
+            Write-Host ("screenshots " + $sz + " exit " + $pd.ExitCode)
+            $shots = Get-ChildItem $dir -Filter *.png -ErrorAction SilentlyContinue
+            Write-Host ("  shots: " + $shots.Count)
+            if ($shots.Count -lt 6) { throw ('not all six screens were rendered at ' + $sz) }
+          }
+
+      - name: Text quality variants (four rendering hints, six screens each)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          foreach ($m in 0..3) {
+            $dir = "dist\native\screens\textmode\mode-$m"
+            New-Item -ItemType Directory -Force -Path $dir | Out-Null
+            $p = Start-Process -FilePath 'dist\native\WorkLog.exe' -ArgumentList '--screenshots',$dir,'--shotsize','1280x820','--textmode',"$m" -PassThru -Wait
+            $shots = Get-ChildItem $dir -Filter *.png -ErrorAction SilentlyContinue
+            Write-Host ("  mode " + $m + ": " + $shots.Count + " screens, exit " + $p.ExitCode)
+            if ($shots.Count -lt 6) { throw ('mode ' + $m + ' did not render six screens') }
+          }
 
       - name: Dialog shots (لا يوجد أعمال، إضافة معدة، إدخال، تقويم، تفاصيل)
         shell: pwsh

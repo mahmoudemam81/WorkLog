@@ -29,8 +29,7 @@ void DropPaint(HWND hwnd) {
     HGDIOBJ old = SelectObject(mem, bmp);
     {
         Graphics g(mem);
-        g.SetSmoothingMode(SmoothingModeAntiAlias);
-        g.SetTextRenderingHint(TextRenderingHintClearTypeGridFit);
+        SetTextQuality(g);
         FillRect(g, Rect(0, 0, rc.right, rc.bottom), kCard);
         for (int i = 0; i < (int)g_drop.items.size(); i++) {
             Rect r(0, i * g_drop.rowH, rc.right, g_drop.rowH);
@@ -235,8 +234,7 @@ void FormPaint(HWND hwnd) {
     HGDIOBJ old = SelectObject(mem, bmp);
     {
         Graphics g(mem);
-        g.SetSmoothingMode(SmoothingModeAntiAlias);
-        g.SetTextRenderingHint(TextRenderingHintClearTypeGridFit);
+        SetTextQuality(g);
         FillRect(g, Rect(0, 0, rc.right, rc.bottom), kBg);
         for (size_t i = 0; i < g_form.fields->size(); i++) {
             FormField& f = (*g_form.fields)[i];
@@ -499,8 +497,7 @@ void DpPaint(HWND hwnd) {
     HGDIOBJ old = SelectObject(mem, bmp);
     {
         Graphics g(mem);
-        g.SetSmoothingMode(SmoothingModeAntiAlias);
-        g.SetTextRenderingHint(TextRenderingHintClearTypeGridFit);
+        SetTextQuality(g);
         FillRect(g, Rect(0, 0, rc.right, rc.bottom), kBg);
         App& a = A();
         wstring title;
@@ -746,8 +743,7 @@ void DetPaint(HWND hwnd) {
     HGDIOBJ old = SelectObject(mem, bmp);
     {
         Graphics g(mem);
-        g.SetSmoothingMode(SmoothingModeAntiAlias);
-        g.SetTextRenderingHint(TextRenderingHintClearTypeGridFit);
+        SetTextQuality(g);
         FillRect(g, Rect(0, 0, rc.right, rc.bottom), kBg);
         App& a = A();
         const WorkOrder& o = g_det.order;
