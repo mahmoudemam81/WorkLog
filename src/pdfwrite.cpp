@@ -34,6 +34,8 @@ struct Bytes {
 
 std::string Utf8Of(const wstring& w) { return WToUtf8(w); }
 
+void Stage(const wchar_t* what);
+
 // ---------------------------------------------------------------- TrueType
 struct Ttf {
     std::vector<unsigned char> data;
@@ -44,14 +46,19 @@ struct Ttf {
     std::map<unsigned, unsigned> cmap;      // codepoint -> glyph id
     bool loaded_ok = false;
 
-    unsigned u16(size_t p) const { return (unsigned)data[p] * 256u + data[p + 1]; }
-    unsigned i16(size_t p) const { return (unsigned)(short)(data[p] * 256u + data[p + 1]); }
+    unsigned u16(size_t p) const {
+        if (p + 1 >= data.size()) return 0;
+        return (unsigned)data[p] * 256u + data[p + 1];
+    }
+    unsigned i16(size_t p) const { return (unsigned)(short)u16(p); }
     unsigned u32(size_t p) const {
+        if (p + 3 >= data.size()) return 0;
         return ((unsigned)data[p] << 24) | ((unsigned)data[p + 1] << 16) |
                ((unsigned)data[p + 2] << 8) | data[p + 3];
     }
     size_t table(const char* tag) const {
         size_t n = u16(4);
+        if (n > 64) n = 64;
         for (size_t i = 0; i < n; i++) {
             size_t rec = 12 + i * 16;
             if (data[rec] == (unsigned char)tag[0] && data[rec + 1] == (unsigned char)tag[1] &&
@@ -63,12 +70,14 @@ struct Ttf {
     bool load(const unsigned char* p, size_t n) {
         if (n < 1024 || p[0] != 0 || p[1] != 1 || p[2] != 0 || p[3] != 0) return false;
         data.assign(p, p + n);
+        Stage(L"ttf:header ok");
         size_t head = table("head");
         size_t hhea = table("hhea");
         size_t maxp = table("maxp");
         size_t hmtx = table("hmtx");
         size_t cm = table("cmap");
-        if (!head || !hhea || !maxp || !hmtx || !cm) return false;
+        if (!head || !hhea || !maxp || !hmtx || !cm) { Stage(L"ttf:missing table"); return false; }
+        Stage(L"ttf:tables found");
         unitsPerEm = (int)u16(head + 18);
         xMin = (int)i16(head + 36);
         yMin = (int)i16(head + 38);
@@ -101,7 +110,8 @@ struct Ttf {
                 if (fmt == 4 || fmt == 12) { best = off; if (fmt == 12) break; }
             }
         }
-        if (!best) return false;
+        if (!best) { Stage(L"ttf:no cmap subtable"); return false; }
+        Stage(L"ttf:cmap subtable");
         unsigned fmt = u16(best);
         if (fmt == 4) {
             unsigned segX2 = u16(best + 6);
@@ -140,6 +150,7 @@ struct Ttf {
                 }
             }
         }
+        Stage(cmap.empty() ? L"ttf:cmap empty" : L"ttf:cmap ready");
         return !cmap.empty();
     }
     unsigned gid(unsigned cp) const {
@@ -178,7 +189,10 @@ bool LoadFont() {
         if (h) {
             const unsigned char* p = (const unsigned char*)LockResource(h);
             DWORD n = SizeofResource(nullptr, r);
-            if (p && n) g_font.loaded_ok = g_font.load(p, n);
+            if (p && n) {
+                Stage(L"font:resource found");
+                g_font.loaded_ok = g_font.load(p, n);
+            }
             else g_fontError = L"resource locked empty";
         } else {
             g_fontError = L"LoadResource failed";
