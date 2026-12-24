@@ -453,9 +453,6 @@ struct Page {
     std::string content;
     void rect(double x, double y, double w, double h, bool fill, unsigned rgb, double radius) {
         char b[256];
-        double r = rgb;
-        (void)r;
-        unsigned R = (rgb >> 16) & 0xFF, G = (rgb >> 8) & 0xFF, B = rgb & 0xFF;
         if (radius <= 0.01) {
             sprintf_s(b, sizeof(b), "%.2f %.2f %.2f %.2f re %s\n", x, y, w, h,
                       fill ? "f" : "S");
@@ -565,8 +562,6 @@ struct Doc {
 };
 
 // ---------------------------------------------------------------- the report page
-unsigned RGB(unsigned v) { return v; }
-
 const unsigned kInk = 0x1F2A33, kMuted = 0x5B6B7A, kNavy = 0x17233A, kAccent = 0x1B6FA8;
 const unsigned kBorder = 0xDCE4EA, kSoft = 0xF3F6F8, kWarnBg = 0xFFF7ED, kWarnInk = 0x9A3412;
 
