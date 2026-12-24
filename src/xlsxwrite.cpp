@@ -242,12 +242,26 @@ bool WriteXlsxReport(const wstring& path, const biz::ReportDoc& doc, const wstri
     double total = 0;
     for (size_t i = 0; i < doc.works.size(); i++) {
         const biz::ReportWork& w = doc.works[i];
-        // a wrapped description needs a row tall enough for it
-        size_t chars = (w.description.size() + w.stopReason.size()) / 3 + 1;
-        int lines = (int)(chars / 58) + 1;
+        // a wrapped description needs a row tall enough for it. The column is 60
+        // characters wide and a wrapped Arabic line there holds about 90 characters,
+        // so count real characters (UTF-8 aware) instead of bytes/3: a long
+        // description used to get 5 lines and was cut in the middle of a sentence.
+        size_t chars = 0;
+        for (size_t k = 0; k < w.description.size();) {
+            unsigned char c = (unsigned char)w.description[k];
+            k += (c >= 0xF0) ? 4 : (c >= 0xE0) ? 3 : (c >= 0xC0) ? 2 : 1;
+            chars++;
+        }
+        for (size_t k = 0; k < w.stopReason.size();) {
+            unsigned char c = (unsigned char)w.stopReason[k];
+            k += (c >= 0xF0) ? 4 : (c >= 0xE0) ? 3 : (c >= 0xC0) ? 2 : 1;
+            chars++;
+        }
+        const size_t perLine = 90;
+        int lines = (int)((chars + perLine - 1) / perLine);
         if (lines < 1) lines = 1;
-        if (lines > 8) lines = 8;
-        int rowH = 15 * lines + 4;
+        if (lines > 16) lines = 16;
+        int rowH = 15 * lines + 8;
         char hb[64];
         sprintf_s(hb, sizeof(hb), "<row r=\"%d\" ht=\"%d\" customHeight=\"1\">", r, rowH);
         std::string line = hb;
