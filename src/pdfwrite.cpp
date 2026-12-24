@@ -4,6 +4,7 @@
 // font's own glyf table: the file carries no font, no widths and no text layer,
 // so Acrobat, poppler, the Windows viewer and a printer all draw the same shapes.
 #include "ui.h"
+#include "hb.h"
 #include <map>
 #include <string>
 #include <vector>
@@ -317,82 +318,39 @@ bool LoadFont() {
     return g_font.loaded_ok;
 }
 
-// ---------------------------------------------------------------- Arabic shaping
-enum Join { J_NONE, J_RIGHT, J_DUAL };
-
-struct LetterForm {
-    unsigned base;
-    unsigned iso, fin, ini, med;   // presentation forms
-    int join;
-};
-
-// Arabic letters with their presentation forms (U+FE70..U+FEFC block)
-const LetterForm kLetters[] = {
-    { 0x0621, 0xFE80, 0xFE80, 0xFE80, 0xFE80, J_NONE },  // hamza
-    { 0x0622, 0xFE81, 0xFE82, 0xFE81, 0xFE82, J_RIGHT }, // alef madda
-    { 0x0623, 0xFE83, 0xFE84, 0xFE83, 0xFE84, J_RIGHT }, // alef hamza above
-    { 0x0624, 0xFE85, 0xFE86, 0xFE85, 0xFE86, J_RIGHT }, // waw hamza
-    { 0x0625, 0xFE87, 0xFE88, 0xFE87, 0xFE88, J_RIGHT }, // alef hamza below
-    { 0x0626, 0xFE89, 0xFE8A, 0xFE8B, 0xFE8C, J_DUAL },  // yeh hamza
-    { 0x0627, 0xFE8D, 0xFE8E, 0xFE8D, 0xFE8E, J_RIGHT }, // alef
-    { 0x0628, 0xFE8F, 0xFE90, 0xFE91, 0xFE92, J_DUAL },  // beh
-    { 0x0629, 0xFE93, 0xFE94, 0xFE93, 0xFE94, J_RIGHT }, // teh marbuta
-    { 0x062A, 0xFE95, 0xFE96, 0xFE97, 0xFE98, J_DUAL },  // teh
-    { 0x062B, 0xFE99, 0xFE9A, 0xFE9B, 0xFE9C, J_DUAL },  // theh
-    { 0x062C, 0xFE9D, 0xFE9E, 0xFE9F, 0xFEA0, J_DUAL },  // jeem
-    { 0x062D, 0xFEA1, 0xFEA2, 0xFEA3, 0xFEA4, J_DUAL },  // hah
-    { 0x062E, 0xFEA5, 0xFEA6, 0xFEA7, 0xFEA8, J_DUAL },  // khah
-    { 0x062F, 0xFEA9, 0xFEAA, 0xFEA9, 0xFEAA, J_RIGHT }, // dal
-    { 0x0630, 0xFEAB, 0xFEAC, 0xFEAB, 0xFEAC, J_RIGHT }, // thal
-    { 0x0631, 0xFEAD, 0xFEAE, 0xFEAD, 0xFEAE, J_RIGHT }, // reh
-    { 0x0632, 0xFEAF, 0xFEB0, 0xFEAF, 0xFEB0, J_RIGHT }, // zain
-    { 0x0633, 0xFEB1, 0xFEB2, 0xFEB3, 0xFEB4, J_DUAL },  // seen
-    { 0x0634, 0xFEB5, 0xFEB6, 0xFEB7, 0xFEB8, J_DUAL },  // sheen
-    { 0x0635, 0xFEB9, 0xFEBA, 0xFEBB, 0xFEBC, J_DUAL },  // sad
-    { 0x0636, 0xFEBD, 0xFEBE, 0xFEBF, 0xFEC0, J_DUAL },  // dad
-    { 0x0637, 0xFEC1, 0xFEC2, 0xFEC3, 0xFEC4, J_DUAL },  // tah
-    { 0x0638, 0xFEC5, 0xFEC6, 0xFEC7, 0xFEC8, J_DUAL },  // zah
-    { 0x0639, 0xFEC9, 0xFECA, 0xFECB, 0xFECC, J_DUAL },  // ain
-    { 0x063A, 0xFECD, 0xFECE, 0xFECF, 0xFED0, J_DUAL },  // ghain
-    { 0x0641, 0xFED1, 0xFED2, 0xFED3, 0xFED4, J_DUAL },  // feh
-    { 0x0642, 0xFED5, 0xFED6, 0xFED7, 0xFED8, J_DUAL },  // qaf
-    { 0x0643, 0xFED9, 0xFEDA, 0xFEDB, 0xFEDC, J_DUAL },  // kaf
-    { 0x0644, 0xFEDD, 0xFEDE, 0xFEDF, 0xFEE0, J_DUAL },  // lam
-    { 0x0645, 0xFEE1, 0xFEE2, 0xFEE3, 0xFEE4, J_DUAL },  // meem
-    { 0x0646, 0xFEE5, 0xFEE6, 0xFEE7, 0xFEE8, J_DUAL },  // noon
-    { 0x0647, 0xFEE9, 0xFEEA, 0xFEEB, 0xFEEC, J_DUAL },  // heh
-    { 0x0648, 0xFEED, 0xFEEE, 0xFEED, 0xFEEE, J_RIGHT }, // waw
-    { 0x0649, 0xFEEF, 0xFEF0, 0xFEEF, 0xFEF0, J_RIGHT }, // alef maksura
-    { 0x064A, 0xFEF1, 0xFEF2, 0xFEF3, 0xFEF4, J_DUAL },  // yeh
-    { 0x0671, 0xFB50, 0xFB51, 0xFB50, 0xFB51, J_RIGHT }, // alef wasla
-};
-
-const LetterForm* FindLetter(unsigned c) {
-    for (size_t i = 0; i < sizeof(kLetters) / sizeof(kLetters[0]); i++) {
-        if (kLetters[i].base == c && kLetters[i].join != J_NONE) return &kLetters[i];
-    }
-    return nullptr;
-}
-
-bool IsHaraka(unsigned c) { return (c >= 0x064B && c <= 0x065F) || c == 0x0670 || c == 0x0640; }
-
-// lam + alef ligatures
-unsigned LamAlef(unsigned alef, bool finalForm) {
-    switch (alef) {
-    case 0x0622: return finalForm ? 0xFEF6 : 0xFEF5;
-    case 0x0623: return finalForm ? 0xFEF8 : 0xFEF7;
-    case 0x0625: return finalForm ? 0xFEFA : 0xFEF9;
-    case 0x0627: return finalForm ? 0xFEFC : 0xFEFB;
-    default: return 0;
-    }
-}
-
+// ---------------------------------------------------------------- shaping
+// HarfBuzz does the shaping, the same library a browser or a text engine uses:
+// it applies the font's own GSUB (init/medi/fina/isol, lam-alef ligatures) and
+// GPOS (where the dots and hamza sit). The old hand-written table mapped every
+// letter to the legacy U+FE70..U+FEFF presentation-form glyphs, which in this
+// font are standalone shapes: they are not designed to butt together and they
+// carry no mark positioning, which is why the letters read as stuck together.
 struct Glyph {
     unsigned gid = 0;
-    unsigned ucs = 0;     // logical character for ToUnicode
-    unsigned ucs2 = 0;    // second character (lam-alef copy as «لا»), 0 = none
-    double width = 0;     // in font units fraction of em
+    double width = 0;      // x advance, as a fraction of the em
+    double xo = 0, yo = 0; // GPOS offset, as a fraction of the em
 };
+
+hb_font_t* g_hbFont = nullptr;
+
+bool InitShape() {
+    if (g_hbFont) return true;
+    if (g_font.data.empty()) return false;
+    hb_blob_t* blob = hb_blob_create((const char*)g_font.data.data(), (unsigned)g_font.data.size(),
+                                     HB_MEMORY_MODE_READONLY, nullptr, nullptr);
+    hb_face_t* face = hb_face_create(blob, 0);
+    g_hbFont = hb_font_create(face);
+    hb_face_destroy(face);
+    hb_blob_destroy(blob);
+    if (!g_hbFont) return false;
+    if (hb_font_get_glyph_count(g_hbFont) == 0) {
+        hb_font_destroy(g_hbFont);
+        g_hbFont = nullptr;
+        return false;
+    }
+    hb_font_set_scale(g_hbFont, g_font.unitsPerEm, g_font.unitsPerEm);
+    return true;
+}
 
 bool IsArabicChar(unsigned c) {
     return (c >= 0x0600 && c <= 0x06FF) || (c >= 0x0750 && c <= 0x077F) ||
@@ -400,84 +358,30 @@ bool IsArabicChar(unsigned c) {
 }
 bool IsDigitChar(unsigned c) { return (c >= '0' && c <= '9') || (c >= 0x0660 && c <= 0x0669); }
 bool IsLatinChar(unsigned c) { return (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z'); }
+bool IsHaraka(unsigned c) { return (c >= 0x064B && c <= 0x065F) || c == 0x0670 || c == 0x0640; }
 
-// shape one logical run of text into glyphs (still logical order)
-void ShapeRun(const wstring& s, std::vector<Glyph>& out) {
-    for (size_t i = 0; i < s.size(); i++) {
-        unsigned c = (unsigned)s[i];
-        const LetterForm* L = FindLetter(c);
-        if (!L) {
-            Glyph g;
-            g.ucs = c;
-            g.gid = g_font.gid(c);
-            g.width = g_font.widthOf(c);
-            if (!g.gid) {
-                // nothing for this character in the font: a space, never glyph 0 (.notdef)
-                g.gid = g_font.gid(' ');
-                if (!g.gid) continue;
-                g.ucs = ' ';
-                if (g.width <= 0) g.width = g_font.widthOf(' ');
-            }
-            if (c == ' ' && g.width <= 0.01) g.width = 0.26;   // keep the gap even if the font has no space
-            out.push_back(g);
-            continue;
-        }
-        // previous / next joining neighbours (skip harakat)
-        int prevJoin = J_NONE;
-        for (size_t k = i; k-- > 0;) {
-            unsigned pc = (unsigned)s[k];
-            if (IsHaraka(pc)) continue;
-            const LetterForm* P = FindLetter(pc);
-            prevJoin = P ? P->join : J_NONE;
-            break;
-        }
-        unsigned nc = 0;
-        for (size_t k = i + 1; k < s.size(); k++) {
-            unsigned q = (unsigned)s[k];
-            if (IsHaraka(q)) continue;
-            nc = q;
-            break;
-        }
-        const LetterForm* N = FindLetter(nc);
-        bool joinPrev = (prevJoin == J_DUAL || prevJoin == J_RIGHT) && L->join != J_NONE;
-        bool joinNext = N && (L->join == J_DUAL) && (N->join == J_DUAL || N->join == J_RIGHT);
-
-        // lam + alef becomes one ligature glyph; the alef rides along in ToUnicode
-        // so the copied text is still «لا». Nothing else is drawn for it: a zero
-        // glyph id here would paint .notdef (an empty box) on the page.
-        if (c == 0x0644 && N && LamAlef(nc, joinPrev)) {
-            unsigned lig = LamAlef(nc, joinPrev);
-            unsigned ligGid = g_font.gid(lig);
-            if (ligGid) {
-                Glyph g;
-                g.gid = ligGid;
-                g.ucs = 0x0644;
-                g.ucs2 = nc;
-                g.width = g_font.widthOf(lig);
-                out.push_back(g);
-                i++;                      // skip the alef
-                continue;
-            }
-            // no ligature in this font: fall through and draw lam + alef separately
-        }
-        unsigned form = L->iso;
-        if (joinPrev && joinNext) form = L->med;
-        else if (joinPrev) form = L->fin;
-        else if (joinNext) form = L->ini;
+// one run of text, one direction, shaped by HarfBuzz
+void ShapeRun(const wstring& s, bool rtl, std::vector<Glyph>& out) {
+    if (!g_hbFont || s.empty()) return;
+    hb_buffer_t* buf = hb_buffer_create();
+    hb_buffer_add_utf16(buf, (const uint16_t*)s.c_str(), (int)s.size(), 0, (int)s.size());
+    hb_buffer_set_direction(buf, rtl ? HB_DIRECTION_RTL : HB_DIRECTION_LTR);
+    hb_buffer_set_script(buf, rtl ? HB_SCRIPT_ARABIC : HB_SCRIPT_LATIN);
+    hb_buffer_set_language(buf, hb_language_from_string("ar", -1));
+    hb_shape(g_hbFont, buf, nullptr, 0);
+    unsigned n = hb_buffer_get_length(buf);
+    const hb_glyph_info_t* info = hb_buffer_get_glyph_infos(buf, nullptr);
+    const hb_glyph_position_t* pos = hb_buffer_get_glyph_positions(buf, nullptr);
+    const double upem = g_font.unitsPerEm > 0 ? (double)g_font.unitsPerEm : 1000.0;
+    for (unsigned i = 0; i < n; i++) {
         Glyph g;
-        g.ucs = c;
-        g.gid = g_font.gid(form);
-        if (!g.gid) g.gid = g_font.gid(c);
-        g.width = g_font.widthOf(form);
-        if (!g.width) g.width = g_font.widthOf(c);
-        if (!g.gid) {
-            g.gid = g_font.gid(' ');
-            if (!g.gid) continue;
-            g.ucs = ' ';
-            if (g.width <= 0) g.width = g_font.widthOf(' ');
-        }
+        g.gid = info[i].codepoint;
+        g.width = pos[i].x_advance / upem;
+        g.xo = pos[i].x_offset / upem;
+        g.yo = pos[i].y_offset / upem;
         out.push_back(g);
     }
+    hb_buffer_destroy(buf);
 }
 
 // ---------------------------------------------------------------- runs and bidi
@@ -487,18 +391,6 @@ struct Run {
     Dir dir;
     wstring text;
 };
-
-wchar_t MirrorBracket(wchar_t c) {
-    if (c == L'(') return L')';
-    if (c == L')') return L'(';
-    if (c == L'[') return L']';
-    if (c == L']') return L'[';
-    if (c == L'{') return L'}';
-    if (c == L'}') return L'{';
-    if (c == L'<') return L'>';
-    if (c == L'>') return L'<';
-    return c;
-}
 
 std::vector<Run> SplitRuns(const wstring& line) {
     // resolve every character to a direction first: a neutral between two
@@ -529,9 +421,7 @@ std::vector<Run> SplitRuns(const wstring& line) {
             r.dir = d;
             runs.push_back(r);
         }
-        wchar_t ch = line[i];
-        if (d == D_RTL) ch = MirrorBracket(ch);   // brackets flip inside Arabic
-        runs.back().text += ch;
+        runs.back().text += line[i];              // HarfBuzz mirrors brackets in RTL
     }
     return runs;
 }
@@ -541,7 +431,7 @@ void VisualGlyphs(const wstring& line, std::vector<Glyph>& out) {
     std::vector<Run> runs = SplitRuns(line);
     for (size_t i = runs.size(); i-- > 0;) {
         std::vector<Glyph> gs;
-        ShapeRun(runs[i].text, gs);
+        ShapeRun(runs[i].text, runs[i].dir == D_RTL, gs);
         if (runs[i].dir == D_RTL) {
             for (size_t k = gs.size(); k-- > 0;) out.push_back(gs[k]);
         } else {
@@ -784,9 +674,11 @@ struct Doc {
         double pen = x;
         std::string path;
         for (size_t i = 0; i < gs.size(); i++) {
-            std::vector<std::vector<OutPt> > contours;
-            g_font.Outline(gs[i].gid, contours);
-            EmitGlyph(path, contours, pen, baseY, scale);
+            if (gs[i].gid) {
+                std::vector<std::vector<OutPt> > contours;
+                g_font.Outline(gs[i].gid, contours);
+                EmitGlyph(path, contours, pen + gs[i].xo * size, baseY + gs[i].yo * size, scale);
+            }
             pen += gs[i].width * size;
         }
         if (!path.empty()) {
@@ -825,6 +717,10 @@ bool BuildPdf(const biz::ReportDoc& doc, const wstring& printedOn, std::string& 
     Stage(L"font");
     if (!LoadFont()) {
         err = L"خط التقرير غير موجود في البرنامج." + g_fontError;
+        return false;
+    }
+    if (!InitShape()) {
+        err = L"\u062a\u0639\u0630\u0631 \u062a\u0634\u0643\u064a\u0644 \u0646\u0635 \u0627\u0644\u062a\u0642\u0631\u064a\u0631." + g_fontError;
         return false;
     }
 
