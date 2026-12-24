@@ -1,6 +1,8 @@
-// A small PDF writer for the printed reports: real text, embedded Arabic font,
-// no browser and no printer. Arabic is shaped here (contextual forms + lam-alef)
-// and drawn in visual order, while ToUnicode keeps the copied text logical.
+// A small PDF writer for the printed reports, no browser and no printer.
+// Arabic is shaped here (contextual forms + lam-alef) and drawn in visual order,
+// and every glyph is written as a filled vector outline taken from the bundled
+// font's own glyf table: the file carries no font, no widths and no text layer,
+// so Acrobat, poppler, the Windows viewer and a printer all draw the same shapes.
 #include "ui.h"
 #include <map>
 #include <string>
@@ -37,6 +39,12 @@ std::string Utf8Of(const wstring& w) { return WToUtf8(w); }
 void Stage(const wchar_t* what);
 
 // ---------------------------------------------------------------- TrueType
+// one outline point in font units; off-curve points are quadratic control points
+struct OutPt {
+    double x = 0, y = 0;
+    bool on = true;
+};
+
 struct Ttf {
     std::vector<unsigned char> data;
     int numGlyphs = 0, unitsPerEm = 1000, numberOfHMetrics = 0;
@@ -160,6 +168,93 @@ struct Ttf {
     double widthOf(unsigned cp) const {
         unsigned g = gid(cp);
         return advance.empty() ? 0.5 : (double)advance[g < advance.size() ? g : 0] / unitsPerEm;
+    }
+
+    unsigned char at(size_t i) const { return i < data.size() ? data[i] : 0; }
+
+    // The glyph's contours in font units, straight out of glyf/loca. This is what
+    // makes the PDF independent of any font: the writer draws these outlines.
+    bool Outline(unsigned gid, std::vector<std::vector<OutPt> >& out, int depth = 0) const {
+        if (depth > 5 || gid >= (unsigned)numGlyphs) return false;
+        size_t loca = table("loca"), glyf = table("glyf"), head = table("head");
+        if (!loca || !glyf || !head) return false;
+        size_t a, b;
+        if (i16(head + 50)) { a = u32(loca + (size_t)gid * 4); b = u32(loca + (size_t)gid * 4 + 4); }
+        else { a = (size_t)u16(loca + (size_t)gid * 2) * 2; b = (size_t)u16(loca + (size_t)gid * 2 + 2) * 2; }
+        if (b <= a) return true;                    // empty glyph: the space
+        size_t g = glyf + a;
+        if (g + 10 > data.size()) return false;
+        int nCont = (int)(short)u16(g);
+        if (nCont < 0) {
+            size_t q = g + 10;
+            bool any = false;
+            while (q + 4 <= data.size()) {
+                unsigned flags = u16(q), cg = u16(q + 2);
+                q += 4;
+                double dx, dy;
+                if (flags & 0x0001) { dx = (short)u16(q); dy = (short)u16(q + 2); q += 4; }
+                else { dx = (signed char)at(q); dy = (signed char)at(q + 1); q += 2; }
+                double sx = 1, sy = 1;
+                if (flags & 0x0008) { sx = sy = (short)u16(q) / 16384.0; q += 2; }
+                else if (flags & 0x0040) { sx = (short)u16(q) / 16384.0; sy = (short)u16(q + 2) / 16384.0; q += 4; }
+                else if (flags & 0x0080) { sx = (short)u16(q) / 16384.0; sy = (short)u16(q + 6) / 16384.0; q += 8; }
+                std::vector<std::vector<OutPt> > part;
+                if (Outline(cg, part, depth + 1)) {
+                    for (size_t i = 0; i < part.size(); i++) {
+                        for (size_t k = 0; k < part[i].size(); k++) {
+                            part[i][k].x = part[i][k].x * sx + dx;
+                            part[i][k].y = part[i][k].y * sy + dy;
+                        }
+                        out.push_back(part[i]);
+                    }
+                    any = true;
+                }
+                if (!(flags & 0x0020)) break;       // MORE_COMPONENTS
+            }
+            return any;
+        }
+        if (nCont == 0) return true;
+        size_t q = g + 10;
+        std::vector<unsigned> endPts((size_t)nCont);
+        for (int i = 0; i < nCont; i++) { endPts[i] = u16(q); q += 2; }
+        unsigned nPts = endPts[(size_t)nCont - 1] + 1;
+        q += 2 + u16(q);                            // skip the instructions
+        std::vector<unsigned char> fl;
+        while (fl.size() < nPts && q < data.size()) {
+            unsigned char f = at(q++);
+            fl.push_back(f);
+            if (f & 8) { unsigned char r = at(q++); for (int k = 0; k < r && fl.size() < nPts; k++) fl.push_back(f); }
+        }
+        if (fl.size() < nPts) return false;
+        std::vector<int> xs(nPts), ys(nPts);
+        int v = 0;
+        for (unsigned i = 0; i < nPts; i++) {
+            unsigned char f = fl[i];
+            if (f & 2) { unsigned char dd = at(q++); v += (f & 16) ? dd : -dd; }
+            else if (!(f & 16)) { v += (short)u16(q); q += 2; }
+            xs[i] = v;
+        }
+        v = 0;
+        for (unsigned i = 0; i < nPts; i++) {
+            unsigned char f = fl[i];
+            if (f & 4) { unsigned char dd = at(q++); v += (f & 32) ? dd : -dd; }
+            else if (!(f & 32)) { v += (short)u16(q); q += 2; }
+            ys[i] = v;
+        }
+        unsigned start = 0;
+        for (int i = 0; i < nCont; i++) {
+            std::vector<OutPt> c;
+            for (unsigned k = start; k <= endPts[(size_t)i] && k < nPts; k++) {
+                OutPt pt;
+                pt.x = xs[k];
+                pt.y = ys[k];
+                pt.on = (fl[k] & 1) != 0;
+                c.push_back(pt);
+            }
+            if (c.size() > 1) out.push_back(c);
+            start = endPts[(size_t)i] + 1;
+        }
+        return true;
     }
 };
 
@@ -593,23 +688,67 @@ struct Page {
     }
 };
 
-// text that must be drawn with the embedded font
-struct FontUse {
-    std::map<unsigned, std::wstring> toUnicode;   // gid -> the characters it stands for
-};
-
-// record what a glyph means in the text layer (a lam-alef glyph means «لا»)
-void NoteGlyph(FontUse& f, const Glyph& g) {
-    if (!g.gid) return;                       // glyph 0 is never drawn, so it is never mapped
-    std::wstring t;
-    t.push_back((wchar_t)g.ucs);
-    if (g.ucs2) t.push_back((wchar_t)g.ucs2);
-    f.toUnicode[g.gid] = t;
+// Write one glyph's contours as a filled PDF path. TrueType stores quadratic
+// curves as off-curve control points; PDF has no quadratic operator, so each one
+// becomes a cubic «v» (current point, control, end) with the control point shared
+// by both ends, which is exactly the same curve.
+void EmitGlyph(std::string& out, const std::vector<std::vector<OutPt> >& contours,
+               double x0, double baseY, double scale) {
+    char b[160];
+    for (size_t c = 0; c < contours.size(); c++) {
+        const std::vector<OutPt>& pts = contours[c];
+        size_t n = pts.size();
+        if (n < 2) continue;
+        std::vector<OutPt> ring;
+        size_t st = 0;
+        while (st < n && !pts[st].on) st++;
+        if (st == n) {
+            OutPt m;
+            m.x = (pts[n - 1].x + pts[0].x) / 2;
+            m.y = (pts[n - 1].y + pts[0].y) / 2;
+            m.on = true;
+            ring.push_back(m);
+            for (size_t i = 0; i < n; i++) ring.push_back(pts[i]);
+        } else {
+            for (size_t i = 0; i < n; i++) ring.push_back(pts[(st + i) % n]);
+        }
+        const OutPt start = ring[0];
+        sprintf_s(b, sizeof(b), "%.2f %.2f m\n", x0 + start.x * scale, baseY + start.y * scale);
+        out += b;
+        bool haveCtrl = false;
+        OutPt ctrl;
+        for (size_t i = 1; i <= ring.size(); i++) {
+            OutPt pt = ring[i % ring.size()];
+            if (pt.on) {
+                if (haveCtrl) {
+                    sprintf_s(b, sizeof(b), "%.2f %.2f %.2f %.2f v\n",
+                              x0 + ctrl.x * scale, baseY + ctrl.y * scale,
+                              x0 + pt.x * scale, baseY + pt.y * scale);
+                    haveCtrl = false;
+                } else {
+                    sprintf_s(b, sizeof(b), "%.2f %.2f l\n", x0 + pt.x * scale, baseY + pt.y * scale);
+                }
+                out += b;
+            } else if (haveCtrl) {
+                OutPt mid;
+                mid.x = (ctrl.x + pt.x) / 2;
+                mid.y = (ctrl.y + pt.y) / 2;
+                sprintf_s(b, sizeof(b), "%.2f %.2f %.2f %.2f v\n",
+                          x0 + ctrl.x * scale, baseY + ctrl.y * scale,
+                          x0 + mid.x * scale, baseY + mid.y * scale);
+                out += b;
+                ctrl = pt;
+            } else {
+                ctrl = pt;
+                haveCtrl = true;
+            }
+        }
+        out += "h\n";
+    }
 }
 
 struct Doc {
     std::vector<Page> pages;
-    FontUse font;
     double W = 595.28, H = 841.89;
     double margin = 34;
     double y = 0;                 // current top-down y
@@ -637,19 +776,28 @@ struct Doc {
         double w = 0;
         for (size_t i = 0; i < gs.size(); i++) w += gs[i].width * size;
         double x = alignRight ? xRight - w : xRight;
-        if (gs.empty()) return;
         Page& p = P();
         p.fillColor(rgb);
-        Bytes hex;
+        const double upem = g_font.unitsPerEm > 0 ? (double)g_font.unitsPerEm : 1000.0;
+        const double scale = size / upem;
+        const double baseY = pdfY(topY);
+        double pen = x;
+        std::string path;
         for (size_t i = 0; i < gs.size(); i++) {
-            hex.hex(gs[i].gid);
-            NoteGlyph(font, gs[i]);
+            std::vector<std::vector<OutPt> > contours;
+            g_font.Outline(gs[i].gid, contours);
+            EmitGlyph(path, contours, pen, baseY, scale);
+            pen += gs[i].width * size;
         }
-        char b[128];
-        sprintf_s(b, sizeof(b), "BT /F1 %.2f Tf 1 0 0 1 %.2f %.2f Tm <", size, x, pdfY(topY));
-        p.content += b;
-        p.content += hex.s;
-        p.content += "> Tj ET\n";
+        if (!path.empty()) {
+            p.content += path;
+            p.content += "f\n";
+        }
+    }
+
+    // left-aligned at an explicit x, for the footer
+    void textLeft(const wstring& s, double xLeft, double topY, double size, unsigned rgb) {
+        text(s, xLeft, topY, size, rgb, false);
     }
 
     // draws wrapped text, returns the new top-down y; may start a new page
@@ -812,7 +960,6 @@ bool BuildPdf(const biz::ReportDoc& doc, const wstring& printedOn, std::string& 
     int total = (int)d.pages.size();
     for (size_t i = 0; i < d.pages.size(); i++) {
         Page& p = d.pages[i];
-        char b[128];
         double fy = d.H - d.margin + 8;
         p.strokeColor(kBorder);
         // fy is measured from the top of the page, so the rule needs the same flip
@@ -821,38 +968,9 @@ bool BuildPdf(const biz::ReportDoc& doc, const wstring& printedOn, std::string& 
         wstring leftText = doc.footer.empty() ? wstring(L"سجل الأعمال اليومية") : doc.footer;
         wstring pageText = Fmt(L"صفحة %d من %d", (int)i + 1, total);
         d.pageIndex = (int)i;
-        {
-            std::vector<Glyph> gs;
-            VisualGlyphs(leftText, gs);
-            double wpx = 0;
-            for (size_t k = 0; k < gs.size(); k++) wpx += gs[k].width * 7.5;
-            Bytes hex;
-            for (size_t k = 0; k < gs.size(); k++) {
-                hex.hex(gs[k].gid);
-                NoteGlyph(d.font, gs[k]);
-            }
-            p.fillColor(kMuted);
-            sprintf_s(b, sizeof(b), "BT /F1 7.5 Tf 1 0 0 1 %.2f %.2f Tm <", right - wpx, d.pdfY(fy));
-            p.content += b;
-            p.content += hex.s;
-            p.content += "> Tj ET\n";
-        }
-        {
-            std::vector<Glyph> gs;
-            VisualGlyphs(pageText, gs);
-            double wpx = 0;
-            for (size_t k = 0; k < gs.size(); k++) wpx += gs[k].width * 7.5;
-            Bytes hex;
-            for (size_t k = 0; k < gs.size(); k++) {
-                hex.hex(gs[k].gid);
-                NoteGlyph(d.font, gs[k]);
-            }
-            p.fillColor(kMuted);
-            sprintf_s(b, sizeof(b), "BT /F1 7.5 Tf 1 0 0 1 %.2f %.2f Tm <", left, d.pdfY(fy));
-            p.content += b;
-            p.content += hex.s;
-            p.content += "> Tj ET\n";
-        }
+        p.fillColor(kMuted);
+        d.textLeft(leftText, right - MeasureLine(leftText, 7.5), fy, 7.5, kMuted);
+        d.textLeft(pageText, left, fy, 7.5, kMuted);
     }
 
     Stage(L"footers done");
@@ -861,109 +979,29 @@ bool BuildPdf(const biz::ReportDoc& doc, const wstring& printedOn, std::string& 
     Pdf pdf;
     pdf.out = "%PDF-1.4\n%\xE2\xE3\xCF\xD3\n";
     int nPages = (int)d.pages.size();
-    const int ffObj = 1, descObj = 2, cidObj = 3, cmObj = 4, fontObj = 5;
-    const int pagesObj = 6 + 2 * nPages;
+    const int firstContent = 1;
+    const int firstPage = 1 + nPages;
+    const int pagesObj = 1 + 2 * nPages;
     const int catalogObj = pagesObj + 1;
 
-    {   // 1: the font program
-        std::string ff(g_font.data.begin(), g_font.data.end());
-        pdf.AddStream("", ff);
-    }
-    {   // 2: descriptor
-        char b[512];
-        sprintf_s(b, sizeof(b),
-                  "<< /Type /FontDescriptor /FontName /NotoSansArabic /Flags 4 "
-                  "/FontBBox [%d %d %d %d] /ItalicAngle 0 /Ascent %d /Descent %d "
-                  "/CapHeight %d /StemV 80 /FontFile2 %d 0 R >>",
-                  g_font.xMin, g_font.yMin, g_font.xMax, g_font.yMax, g_font.ascender,
-                  -g_font.descender, g_font.capHeight, ffObj);
-        pdf.Add(b);
-    }
-    {   // 3: CID font with the widths of the glyphs we used
-        std::string w = "[";
-        for (std::map<unsigned, std::wstring>::iterator it = d.font.toUnicode.begin();
-             it != d.font.toUnicode.end(); ++it) {
-            unsigned gid = it->first;
-            unsigned adv = gid < g_font.advance.size() ? g_font.advance[gid] : 500;
-            unsigned w1000 = (unsigned)((double)adv * 1000.0 / g_font.unitsPerEm + 0.5);
-            char wb[64];
-            sprintf_s(wb, sizeof(wb), "%u [%u] ", gid, w1000);
-            w += wb;
-        }
-        w += "]";
-        char head[256];
-        sprintf_s(head, sizeof(head),
-                  "<< /Type /Font /Subtype /CIDFontType2 /BaseFont /NotoSansArabic "
-                  "/CIDSystemInfo << /Registry (Adobe) /Ordering (Identity) /Supplement 0 >> "
-                  "/FontDescriptor %d 0 R /DW 600 /W ",
-                  descObj);
-        std::string cid = head;
-        cid += w;
-        cid += " /CIDToGIDMap /Identity >>";
-        pdf.Add(cid);
-    }
-    {   // 4: ToUnicode so the copied text comes out as the real letters
-        std::string cm;
-        cm += "/CIDInit /ProcSet findresource begin\n12 dict begin\nbegincmap\n";
-        cm += "/CIDSystemInfo << /Registry (Adobe) /Ordering (UCS) /Supplement 0 >> def\n";
-        cm += "/CMapName /Adobe-Identity-UCS def\n/CMapType 2 def\n";
-        cm += "1 begincodespacerange\n<0000> <FFFF>\nendcodespacerange\n";
-        std::vector<std::pair<unsigned, std::wstring> > items;
-        for (std::map<unsigned, std::wstring>::iterator it = d.font.toUnicode.begin();
-             it != d.font.toUnicode.end(); ++it)
-            items.push_back(*it);
-        for (size_t i = 0; i < items.size(); i += 100) {
-            size_t n = items.size() - i < 100 ? items.size() - i : 100;
-            char hb[64];
-            sprintf_s(hb, sizeof(hb), "%d beginbfchar\n", (int)n);
-            cm += hb;
-            for (size_t k = i; k < i + n; k++) {
-                std::string dst;
-                for (size_t u = 0; u < items[k].second.size(); u++) {
-                    char e[16];
-                    sprintf_s(e, sizeof(e), "%04X", (unsigned)(items[k].second[u] & 0xFFFF));
-                    dst += e;
-                }
-                if (dst.empty()) dst = "0020";
-                char hd[32];
-                sprintf_s(hd, sizeof(hd), "<%04X> <", items[k].first);
-                cm += hd;
-                cm += dst;
-                cm += ">\n";
-            }
-            cm += "endbfchar\n";
-        }
-        cm += "endcmap\nCMapName currentdict /CMap defineresource pop\nend\nend\n";
-        pdf.AddStream("", cm);
-    }
-    {   // 5: the Type0 font
-        char t0[256];
-        sprintf_s(t0, sizeof(t0),
-                  "<< /Type /Font /Subtype /Type0 /BaseFont /NotoSansArabic "
-                  "/Encoding /Identity-H /DescendantFonts [%d 0 R] /ToUnicode %d 0 R >>",
-                  cidObj, cmObj);
-        pdf.Add(t0);
-    }
     for (int i = 0; i < nPages; i++) {
-        int contentObj = 6 + i * 2;
         pdf.AddStream("", d.pages[i].content);
         char pb[320];
         sprintf_s(pb, sizeof(pb),
                   "<< /Type /Page /Parent %d 0 R /MediaBox [0 0 %.2f %.2f] "
-                  "/Resources << /Font << /F1 %d 0 R >> >> /Contents %d 0 R >>",
-                  pagesObj, d.W, d.H, fontObj, contentObj);
+                  "/Resources << >> /Contents %d 0 R >>",
+                  pagesObj, d.W, d.H, firstContent + i);
         pdf.Add(pb);
     }
     {
         std::string kids;
         for (int i = 0; i < nPages; i++) {
             char kid[32];
-            sprintf_s(kid, sizeof(kid), "%d 0 R ", 7 + i * 2);
+            sprintf_s(kid, sizeof(kid), "%d 0 R ", firstPage + i);
             kids += kid;
         }
         char pb[512];
-        sprintf_s(pb, sizeof(pb), "<< /Type /Pages /Kids [%s] /Count %d >>",
-                  kids.c_str(), nPages);
+        sprintf_s(pb, sizeof(pb), "<< /Type /Pages /Kids [%s] /Count %d >>", kids.c_str(), nPages);
         pdf.Add(pb);
     }
     {
