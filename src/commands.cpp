@@ -720,51 +720,6 @@ void ActExportXlsx() {
     ShowExportDone(path);
 }
 
-static void BuildLogDoc(biz::ReportDoc& doc) {
-    App& a = A();
-    doc = biz::ReportDoc();
-    doc.title = a.logTrash ? wstring(L"سجل الأعمال — المحذوفات") : wstring(L"سجل الأعمال");
-    doc.subtitle = Fmt(L"من %s إلى %s", DateWithDay(a.logFrom).c_str(), DateWithDay(a.logTo).c_str())
-                   + LogFilterNote();
-    int done = 0, running = 0, stopped = 0;
-    double hours = 0;
-    for (size_t i = 0; i < a.logRows.size(); i++) {
-        const WorkOrder& o = a.logRows[i];
-        doc.works.push_back(WorkToReportRow(a.db, o));
-        if (o.status == kStatusDone) done++;
-        else if (o.status == kStatusRunning) running++;
-        else if (o.status == kStatusStopped) stopped++;
-        hours += o.hours;
-    }
-    FillReportStats(doc, (int)doc.works.size(), done, running, stopped, hours);
-    if (doc.works.empty()) doc.note = L"لا توجد سجلات في الفترة أو الفلاتر المحددة.";
-    doc.footer = L"سجل الأعمال اليومية — محطة أبوقير الجديدة · إدارة GIS";
-}
-
-static void BuildLogDocForExport(biz::ReportDoc& doc) { BuildLogDoc(doc); }
-
-void ActSavePdf() {
-    App& a = A();
-    biz::ReportDoc doc;
-    wstring err;
-    wstring date = a.homeDate;
-    if (a.screen == SC_LOG) {
-        BuildLogDoc(doc);
-        date = a.logTo;
-    } else if (a.screen == SC_REPORTS) {
-        date = a.repDate;
-        if (!biz::BuildDayWorkReport(a.db, date, doc, err)) { ErrorBox(err); return; }
-    } else {
-        if (!biz::BuildDayWorkReport(a.db, date, doc, err)) { ErrorBox(err); return; }
-    }
-    wstring name = L"report-" + date + L".pdf";
-    wstring path;
-    if (!SaveFileDialog(a.hwnd, L"حفظ التقرير PDF", name,
-                        L"PDF Files\0*.pdf\0All Files\0*.*\0", path)) return;
-    if (!WriteReportPdf(path, doc, err)) { ErrorBox(err); return; }
-    ShowExportDone(path);
-}
-
 void ActLogPrint() {
     App& a = A();
     biz::ReportDoc doc;
