@@ -114,18 +114,21 @@ bool biz::BuildDailyReport(Db& db, const wstring& date, ReportData& out, wstring
 
 bool biz::ExportCsv(const wstring& path, const ReportData& data, wstring& err) {
     std::string s;
-    // Excel splits columns by the list separator of the Windows language; this
-    // first line tells it to use the comma no matter the locale
-    s += "sep=,\r\n";
+    // a "sep=," first line makes Excel 2007/2010 ignore the BOM and open the file
+    // as ANSI, which turned the Arabic into rubbish: use the Windows list
+    // separator instead and keep the BOM alone at the front
+    wchar_t listSep[8] = { 0 };
+    if (!GetLocaleInfoW(LOCALE_USER_DEFAULT, LOCALE_SLIST, listSep, 8)) listSep[0] = L',';
+    std::string sep = WToUtf8(wstring(listSep[0] ? listSep : L","));
     s += WToUtf8(data.title) + "\r\n";
     for (size_t i = 0; i < data.headers.size(); i++) {
-        if (i) s += ",";
+        if (i) s += sep;
         s += "\"" + WToUtf8(data.headers[i]) + "\"";
     }
     s += "\r\n";
     for (size_t r = 0; r < data.rows.size(); r++) {
         for (size_t c = 0; c < data.rows[r].cells.size(); c++) {
-            if (c) s += ",";
+            if (c) s += sep;
             wstring v = data.rows[r].cells[c];
             std::string u = WToUtf8(v);
             std::string quoted;

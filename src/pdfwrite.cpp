@@ -803,16 +803,20 @@ bool BuildPdf(const biz::ReportDoc& doc, const wstring& printedOn, std::string& 
     }
 
     Stage(L"footers done");
-    // ---- assemble the file with fixed object numbers
+    // ---- assemble the file in one pass: every object number is known up front,
+    // so nothing is patched afterwards and the xref is written from real offsets
     Pdf pdf;
     pdf.out = "%PDF-1.4\n%\xE2\xE3\xCF\xD3\n";
     int nPages = (int)d.pages.size();
-    int ffObj = 1, descObj = 2, cidObj = 3, cmObj = 4, fontObj = 5;
-    {
+    const int ffObj = 1, descObj = 2, cidObj = 3, cmObj = 4, fontObj = 5;
+    const int pagesObj = 6 + 2 * nPages;
+    const int catalogObj = pagesObj + 1;
+
+    {   // 1: the font program
         std::string ff(g_font.data.begin(), g_font.data.end());
         pdf.AddStream("", ff);
     }
-    {
+    {   // 2: descriptor
         char b[512];
         sprintf_s(b, sizeof(b),
                   "<< /Type /FontDescriptor /FontName /NotoSansArabic /Flags 4 "
@@ -822,7 +826,7 @@ bool BuildPdf(const biz::ReportDoc& doc, const wstring& printedOn, std::string& 
                   -g_font.descender, g_font.capHeight, ffObj);
         pdf.Add(b);
     }
-    {
+    {   // 3: CID font with the widths of the glyphs we used
         std::string w = "[";
         for (std::map<unsigned, unsigned>::iterator it = d.font.toUnicode.begin();
              it != d.font.toUnicode.end(); ++it) {
@@ -845,7 +849,7 @@ bool BuildPdf(const biz::ReportDoc& doc, const wstring& printedOn, std::string& 
         cid += " /CIDToGIDMap /Identity >>";
         pdf.Add(cid);
     }
-    {
+    {   // 4: ToUnicode so the copied text comes out as the real letters
         std::string cm;
         cm += "/CIDInit /ProcSet findresource begin\n12 dict begin\nbegincmap\n";
         cm += "/CIDSystemInfo << /Registry (Adobe) /Ordering (UCS) /Supplement 0 >> def\n";
@@ -871,7 +875,7 @@ bool BuildPdf(const biz::ReportDoc& doc, const wstring& printedOn, std::string& 
         cm += "endcmap\nCMapName currentdict /CMap defineresource pop\nend\nend\n";
         pdf.AddStream("", cm);
     }
-    {
+    {   // 5: the Type0 font
         char t0[256];
         sprintf_s(t0, sizeof(t0),
                   "<< /Type /Font /Subtype /Type0 /BaseFont /NotoSansArabic "
@@ -879,57 +883,35 @@ bool BuildPdf(const biz::ReportDoc& doc, const wstring& printedOn, std::string& 
                   cidObj, cmObj);
         pdf.Add(t0);
     }
-    std::string kids;
-    std::string pageObjBodies;
     for (int i = 0; i < nPages; i++) {
         int contentObj = 6 + i * 2;
-        int pageObj = contentObj + 1;
         pdf.AddStream("", d.pages[i].content);
-        char pb[256];
+        char pb[320];
         sprintf_s(pb, sizeof(pb),
                   "<< /Type /Page /Parent %d 0 R /MediaBox [0 0 %.2f %.2f] "
                   "/Resources << /Font << /F1 %d 0 R >> >> /Contents %d 0 R >>",
-                  0, d.W, d.H, fontObj, contentObj);
+                  pagesObj, d.W, d.H, fontObj, contentObj);
         pdf.Add(pb);
-        char kid[32];
-        sprintf_s(kid, sizeof(kid), "%d 0 R ", pageObj);
-        kids += kid;
     }
-    int pagesObj = pdf.Add("<< /Type /Pages /Kids [__KIDS__] /Count __COUNT__ >>");
-    int catalog = pdf.Add("<< /Type /Catalog /Pages __PAGES__ 0 R >>");
     {
-        char cnt[32], pr[32], pp[32];
-        sprintf_s(cnt, sizeof(cnt), "%d", nPages);
-        sprintf_s(pr, sizeof(pr), "%d 0 R", pagesObj);
-        sprintf_s(pp, sizeof(pp), "/Parent %d 0 R", pagesObj);
-        std::string& t = pdf.out;
-        size_t p1 = t.find("__KIDS__");
-        if (p1 != std::string::npos) t.replace(p1, 8, kids);
-        size_t p2 = t.find("__COUNT__");
-        if (p2 != std::string::npos) t.replace(p2, 9, cnt);
-        size_t p3 = t.find("__PAGES__ 0 R");
-        if (p3 != std::string::npos) t.replace(p3, 13, pr);
-        size_t p4 = t.find("/Parent 0 0 R");
-        if (p4 != std::string::npos) t.replace(p4, 15, pp);
-    }
-    // the replacements changed lengths, so the xref is rebuilt from the real offsets
-    {
-        std::vector<size_t> offs;
-        size_t scan = 0;
-        while (true) {
-            size_t nl = pdf.out.find(" 0 obj\n", scan);
-            if (nl == std::string::npos) break;
-            size_t ls = pdf.out.rfind('\n', nl);
-            ls = (ls == std::string::npos) ? 0 : ls + 1;
-            offs.push_back(ls);
-            scan = nl + 7;
+        std::string kids;
+        for (int i = 0; i < nPages; i++) {
+            char kid[32];
+            sprintf_s(kid, sizeof(kid), "%d 0 R ", 7 + i * 2);
+            kids += kid;
         }
-        pdf.offs = offs;
-        pdf.count = (int)offs.size();
+        char pb[512];
+        sprintf_s(pb, sizeof(pb), "<< /Type /Pages /Kids [%s] /Count %d >>",
+                  kids.c_str(), nPages);
+        pdf.Add(pb);
     }
-    Stage(L"objects done");
+    {
+        char cb[128];
+        sprintf_s(cb, sizeof(cb), "<< /Type /Catalog /Pages %d 0 R >>", pagesObj);
+        pdf.Add(cb);
+    }
     char root[32];
-    sprintf_s(root, sizeof(root), "%d 0 R", catalog);
+    sprintf_s(root, sizeof(root), "%d 0 R", catalogObj);
     pdf.Finish(root);
     out = pdf.out;
     return true;
