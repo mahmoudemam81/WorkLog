@@ -293,9 +293,10 @@ unsigned LamAlef(unsigned alef, bool finalForm) {
 }
 
 struct Glyph {
-    unsigned gid;
-    unsigned ucs;     // logical character for ToUnicode
-    double width;     // in font units fraction of em
+    unsigned gid = 0;
+    unsigned ucs = 0;     // logical character for ToUnicode
+    unsigned ucs2 = 0;    // second character (lam-alef copy as «لا»), 0 = none
+    double width = 0;     // in font units fraction of em
 };
 
 bool IsArabicChar(unsigned c) {
@@ -315,6 +316,13 @@ void ShapeRun(const wstring& s, std::vector<Glyph>& out) {
             g.ucs = c;
             g.gid = g_font.gid(c);
             g.width = g_font.widthOf(c);
+            if (!g.gid) {
+                // nothing for this character in the font: a space, never glyph 0 (.notdef)
+                g.gid = g_font.gid(' ');
+                if (!g.gid) continue;
+                g.ucs = ' ';
+                if (g.width <= 0) g.width = g_font.widthOf(' ');
+            }
             if (c == ' ' && g.width <= 0.01) g.width = 0.26;   // keep the gap even if the font has no space
             out.push_back(g);
             continue;
@@ -339,21 +347,23 @@ void ShapeRun(const wstring& s, std::vector<Glyph>& out) {
         bool joinPrev = (prevJoin == J_DUAL || prevJoin == J_RIGHT) && L->join != J_NONE;
         bool joinNext = N && (L->join == J_DUAL) && (N->join == J_DUAL || N->join == J_RIGHT);
 
-        // lam + alef becomes one ligature
+        // lam + alef becomes one ligature glyph; the alef rides along in ToUnicode
+        // so the copied text is still «لا». Nothing else is drawn for it: a zero
+        // glyph id here would paint .notdef (an empty box) on the page.
         if (c == 0x0644 && N && LamAlef(nc, joinPrev)) {
             unsigned lig = LamAlef(nc, joinPrev);
-            Glyph g;
-            g.ucs = 0x0644;              // copy as lam + alef via two entries below
-            g.gid = g_font.gid(lig);
-            g.width = g_font.widthOf(lig);
-            out.push_back(g);
-            Glyph g2;
-            g2.ucs = nc;
-            g2.gid = 0;                  // zero width, only for the text layer
-            g2.width = 0;
-            out.push_back(g2);
-            i++;                          // skip the alef
-            continue;
+            unsigned ligGid = g_font.gid(lig);
+            if (ligGid) {
+                Glyph g;
+                g.gid = ligGid;
+                g.ucs = 0x0644;
+                g.ucs2 = nc;
+                g.width = g_font.widthOf(lig);
+                out.push_back(g);
+                i++;                      // skip the alef
+                continue;
+            }
+            // no ligature in this font: fall through and draw lam + alef separately
         }
         unsigned form = L->iso;
         if (joinPrev && joinNext) form = L->med;
@@ -365,6 +375,12 @@ void ShapeRun(const wstring& s, std::vector<Glyph>& out) {
         if (!g.gid) g.gid = g_font.gid(c);
         g.width = g_font.widthOf(form);
         if (!g.width) g.width = g_font.widthOf(c);
+        if (!g.gid) {
+            g.gid = g_font.gid(' ');
+            if (!g.gid) continue;
+            g.ucs = ' ';
+            if (g.width <= 0) g.width = g_font.widthOf(' ');
+        }
         out.push_back(g);
     }
 }
@@ -579,8 +595,17 @@ struct Page {
 
 // text that must be drawn with the embedded font
 struct FontUse {
-    std::map<unsigned, unsigned> toUnicode;   // gid -> ucs
+    std::map<unsigned, std::wstring> toUnicode;   // gid -> the characters it stands for
 };
+
+// record what a glyph means in the text layer (a lam-alef glyph means «لا»)
+void NoteGlyph(FontUse& f, const Glyph& g) {
+    if (!g.gid) return;                       // glyph 0 is never drawn, so it is never mapped
+    std::wstring t;
+    t.push_back((wchar_t)g.ucs);
+    if (g.ucs2) t.push_back((wchar_t)g.ucs2);
+    f.toUnicode[g.gid] = t;
+}
 
 struct Doc {
     std::vector<Page> pages;
@@ -618,7 +643,7 @@ struct Doc {
         Bytes hex;
         for (size_t i = 0; i < gs.size(); i++) {
             hex.hex(gs[i].gid);
-            if (gs[i].gid) font.toUnicode[gs[i].gid] = gs[i].ucs;
+            NoteGlyph(font, gs[i]);
         }
         char b[128];
         sprintf_s(b, sizeof(b), "BT /F1 %.2f Tf 1 0 0 1 %.2f %.2f Tm <", size, x, pdfY(topY));
@@ -802,7 +827,7 @@ bool BuildPdf(const biz::ReportDoc& doc, const wstring& printedOn, std::string& 
             Bytes hex;
             for (size_t k = 0; k < gs.size(); k++) {
                 hex.hex(gs[k].gid);
-                if (gs[k].gid) d.font.toUnicode[gs[k].gid] = gs[k].ucs;
+                NoteGlyph(d.font, gs[k]);
             }
             p.fillColor(kMuted);
             sprintf_s(b, sizeof(b), "BT /F1 7.5 Tf 1 0 0 1 %.2f %.2f Tm <", right - wpx, d.pdfY(fy));
@@ -818,7 +843,7 @@ bool BuildPdf(const biz::ReportDoc& doc, const wstring& printedOn, std::string& 
             Bytes hex;
             for (size_t k = 0; k < gs.size(); k++) {
                 hex.hex(gs[k].gid);
-                if (gs[k].gid) d.font.toUnicode[gs[k].gid] = gs[k].ucs;
+                NoteGlyph(d.font, gs[k]);
             }
             p.fillColor(kMuted);
             sprintf_s(b, sizeof(b), "BT /F1 7.5 Tf 1 0 0 1 %.2f %.2f Tm <", left, d.pdfY(fy));
@@ -854,7 +879,7 @@ bool BuildPdf(const biz::ReportDoc& doc, const wstring& printedOn, std::string& 
     }
     {   // 3: CID font with the widths of the glyphs we used
         std::string w = "[";
-        for (std::map<unsigned, unsigned>::iterator it = d.font.toUnicode.begin();
+        for (std::map<unsigned, std::wstring>::iterator it = d.font.toUnicode.begin();
              it != d.font.toUnicode.end(); ++it) {
             unsigned gid = it->first;
             unsigned adv = gid < g_font.advance.size() ? g_font.advance[gid] : 500;
@@ -881,8 +906,8 @@ bool BuildPdf(const biz::ReportDoc& doc, const wstring& printedOn, std::string& 
         cm += "/CIDSystemInfo << /Registry (Adobe) /Ordering (UCS) /Supplement 0 >> def\n";
         cm += "/CMapName /Adobe-Identity-UCS def\n/CMapType 2 def\n";
         cm += "1 begincodespacerange\n<0000> <FFFF>\nendcodespacerange\n";
-        std::vector<std::pair<unsigned, unsigned> > items;
-        for (std::map<unsigned, unsigned>::iterator it = d.font.toUnicode.begin();
+        std::vector<std::pair<unsigned, std::wstring> > items;
+        for (std::map<unsigned, std::wstring>::iterator it = d.font.toUnicode.begin();
              it != d.font.toUnicode.end(); ++it)
             items.push_back(*it);
         for (size_t i = 0; i < items.size(); i += 100) {
@@ -891,10 +916,18 @@ bool BuildPdf(const biz::ReportDoc& doc, const wstring& printedOn, std::string& 
             sprintf_s(hb, sizeof(hb), "%d beginbfchar\n", (int)n);
             cm += hb;
             for (size_t k = i; k < i + n; k++) {
-                char e[64];
-                sprintf_s(e, sizeof(e), "<%04X> <%04X>\n", items[k].first,
-                          items[k].second & 0xFFFF);
-                cm += e;
+                std::string dst;
+                for (size_t u = 0; u < items[k].second.size(); u++) {
+                    char e[16];
+                    sprintf_s(e, sizeof(e), "%04X", (unsigned)(items[k].second[u] & 0xFFFF));
+                    dst += e;
+                }
+                if (dst.empty()) dst = "0020";
+                char hd[32];
+                sprintf_s(hd, sizeof(hd), "<%04X> <", items[k].first);
+                cm += hd;
+                cm += dst;
+                cm += ">\n";
             }
             cm += "endbfchar\n";
         }
