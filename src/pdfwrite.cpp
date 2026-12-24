@@ -801,12 +801,15 @@ bool BuildPdf(const biz::ReportDoc& doc, const wstring& printedOn, std::string& 
             w += wb;
         }
         w += "]";
-        char cid[1024];
-        sprintf_s(cid, sizeof(cid),
+        char head[256];
+        sprintf_s(head, sizeof(head),
                   "<< /Type /Font /Subtype /CIDFontType2 /BaseFont /NotoSansArabic "
                   "/CIDSystemInfo << /Registry (Adobe) /Ordering (Identity) /Supplement 0 >> "
-                  "/FontDescriptor %d 0 R /DW 600 /W %s /CIDToGIDMap /Identity >>",
-                  descObj, w.c_str());
+                  "/FontDescriptor %d 0 R /DW 600 /W ",
+                  descObj);
+        std::string cid = head;
+        cid += w;
+        cid += " /CIDToGIDMap /Identity >>";
         pdf.Add(cid);
     }
     {

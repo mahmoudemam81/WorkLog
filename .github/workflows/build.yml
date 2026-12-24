@@ -214,6 +214,7 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           $dir = "dist\native\screens\report"
+          Remove-Item -Recurse -Force $dir -ErrorAction SilentlyContinue
           New-Item -ItemType Directory -Force -Path $dir | Out-Null
           $p = Start-Process -FilePath 'dist\native\WorkLog.exe' -ArgumentList '--reportdemo',$dir -PassThru
           if (-not $p.WaitForExit(120000)) {
@@ -227,6 +228,9 @@ jobs:
           if ($text -match '…') { throw 'the report contains an ellipsis: something was shortened' }
           # the PDF itself is made outside CI (no browser printing on the runner);
           # here the content is what matters: the whole description must be there
+          $note = Join-Path (Resolve-Path $dir) 'report-demo-pdf.txt'
+          if (Test-Path $note) { Write-Host ("pdf note: " + (Get-Content $note -Raw)) }
+          if (-not (Test-Path (Join-Path (Resolve-Path $dir) 'report-demo.pdf'))) { throw 'the PDF report was not produced' }
           Get-ChildItem $dir | ForEach-Object { Write-Host ("  " + $_.Name + " " + $_.Length) }
 
       - name: Commit exe + screenshots to dist/native
