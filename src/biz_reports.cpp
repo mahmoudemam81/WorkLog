@@ -231,6 +231,32 @@ bool biz::BuildDayWorkReport(Db& db, const wstring& date, ReportDoc& out, wstrin
     return true;
 }
 
+// a bare 2026-12-01 inside Arabic text can come out as 2026-01-12: wrap it in
+// an isolated left-to-right run so the digits keep their order
+static wstring LtrDates(const wstring& s) {
+    wstring out;
+    size_t i = 0;
+    while (i < s.size()) {
+        if (s[i] >= L'0' && s[i] <= L'9') {
+            size_t j = i;
+            int digits = 0;
+            while (j < s.size() && ((s[j] >= L'0' && s[j] <= L'9') || s[j] == L'-' || s[j] == L':' ||
+                                    s[j] == L'/')) {
+                if (s[j] >= L'0' && s[j] <= L'9') digits++;
+                j++;
+            }
+            if (digits >= 4) {
+                out += L"<bdi dir=\"ltr\">" + s.substr(i, j - i) + L"</bdi>";
+                i = j;
+                continue;
+            }
+        }
+        out += s[i];
+        i++;
+    }
+    return out;
+}
+
 wstring biz::BuildWorkReportHtml(const ReportDoc& doc) {
     wstring h;
     h += L"<!DOCTYPE html><html dir=\"rtl\" lang=\"ar\"><head><meta charset=\"utf-8\">";
@@ -267,7 +293,7 @@ wstring biz::BuildWorkReportHtml(const ReportDoc& doc) {
     // printing starts on its own; the button above stays as a fallback
     h += L"<script>window.addEventListener('load',function(){setTimeout(function(){window.print();},400);});</script>";
     h += L"<div class=\"sheet\"><h1>" + HtmlEscape(doc.title) + L"</h1>";
-    h += L"<div class=\"sub\">" + HtmlEscape(doc.subtitle) + L"</div>";
+    h += L"<div class=\"sub\">" + LtrDates(HtmlEscape(doc.subtitle)) + L"</div>";
     if (!doc.stats.empty()) {
         h += L"<div class=\"stats\">";
         for (size_t i = 0; i < doc.stats.size(); i++) {

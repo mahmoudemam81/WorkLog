@@ -286,6 +286,10 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE hPrev, LPWSTR lpCmdLine, int nCmd
         biz::ReportDoc doc;
         wstring err;
         if (biz::BuildDayWorkReport(a.db, a.homeDate, doc, err)) {
+            // the same report as a PDF, so the print button can be checked end to end
+            wstring pdfPath = JoinPath(reportDemoFolder, L"report-demo.pdf");
+            wstring pdfErr;
+            WriteReportPdf(pdfPath, doc, pdfErr);
             wstring html = biz::BuildWorkReportHtml(doc);
             std::string utf = WToUtf8(html);
             wstring path = JoinPath(reportDemoFolder, L"report-demo.html");

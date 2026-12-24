@@ -98,7 +98,8 @@ void LayoutScreen(int screen) {
         // day actions made «حذف» sit on «لا يوجد أعمال» on a narrow window
         AddButton(ID_HOME_CSV, Rect(c.x, y, S(110), bh), L"تصدير CSV", 3);
         AddButton(ID_HOME_PRINT, Rect(c.x + S(110) + gap, y, S(90), bh), L"طباعة", 3);
-        AddButton(ID_HOME_DELETE, Rect(c.x + S(110) + gap * 2 + S(90), y, S(90), bh), L"حذف", 2);
+        AddButton(ID_HOME_PDF, Rect(c.x + S(110) + gap * 2 + S(90), y, S(110), bh), L"حفظ PDF", 0);
+        AddButton(ID_HOME_DELETE, Rect(c.x + S(110) + gap * 3 + S(90) + S(110), y, S(90), bh), L"حذف", 2);
 
         int y2 = y + bh + gap;
         AddButton(ID_HOME_PREV, Rect(c.right() - S(34), y2, S(34), bh), L"›", 1);
@@ -188,7 +189,7 @@ void LayoutScreen(int screen) {
         int y = c.y;
         // the file buttons own the left edge; the four filters share what is left,
         // so the last filter can never sit on top of «تصدير CSV» or «طباعة»
-        int leftW = S(110) + gap + S(90) + gap;
+        int leftW = S(110) + gap + S(90) + gap + S(110) + gap;
         int w1 = (c.w - leftW - gap * 3) / 4;
         if (w1 < S(120)) w1 = S(120);
         AddButton(ID_LOG_FROM, Rect(c.right() - w1, y + S(20), w1, bh), ArabicLongDate(a.logFrom), 5);
@@ -211,6 +212,7 @@ void LayoutScreen(int screen) {
         }
         AddButton(ID_LOG_CSV, Rect(c.x, y + S(20), S(110), bh), L"تصدير CSV", 3);
         AddButton(ID_LOG_PRINT, Rect(c.x + S(110) + gap, y + S(20), S(90), bh), L"طباعة", 3);
+        AddButton(ID_LOG_PDF, Rect(c.x + S(110) + gap * 2 + S(90), y + S(20), S(110), bh), L"حفظ PDF", 0);
 
         // the search box gets its own row: as a real EDIT window it used to sit on
         // top of «المحذوفات» / «تعديل» / «حذف» and swallow their clicks
@@ -320,6 +322,7 @@ void LayoutScreen(int screen) {
         AddButton(ID_REP_TODAY, Rect(x - gap - S(80), y, S(80), bh), L"اليوم", 3);
         AddButton(ID_REP_PRINT, Rect(c.x, y, S(90), bh), L"طباعة", 3);
         AddButton(ID_REP_CSV, Rect(c.x + S(90) + gap, y, S(110), bh), L"تصدير CSV", 3);
+        AddButton(ID_REP_PDF, Rect(c.x + S(90) + gap * 2 + S(110), y, S(110), bh), L"حفظ PDF", 0);
         g_repTable = Rect(c.x, y + bh + gap, c.w, c.bottom() - y - bh - gap);
         vector<Column> cols;
         cols.push_back(Column(L"رقم العمل", 100, AL_CENTER));

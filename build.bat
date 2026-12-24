@@ -8,7 +8,7 @@ cl %COMMON% /TC /DSQLITE_THREADSAFE=0 /DSQLITE_OMIT_LOAD_EXTENSION /DSQLITE_DEFA
 if errorlevel 1 goto :fail
 rc /nologo /fo build\app.res app.rc
 if errorlevel 1 goto :fail
-cl %COMMON% /I. /Isqlite /Isrc /c src\app.cpp src\models.cpp src\db.cpp src\biz_rules.cpp src\biz_reports.cpp src\biz_backup.cpp src\ui.cpp src\screens.cpp src\dialogs.cpp src\commands.cpp src\main.cpp
+cl %COMMON% /I. /Isqlite /Isrc /c src\app.cpp src\models.cpp src\db.cpp src\biz_rules.cpp src\biz_reports.cpp src\biz_backup.cpp src\ui.cpp src\screens.cpp src\dialogs.cpp src\commands.cpp src\pdfwrite.cpp src\main.cpp
 if errorlevel 1 goto :fail
 cl /nologo /MT /EHsc build\*.obj build\app.res /link /SUBSYSTEM:WINDOWS,6.01 /MACHINE:X86 /MANIFEST:EMBED /MANIFESTINPUT:app.manifest /OUT:dist\native\WorkLog.exe user32.lib gdi32.lib gdiplus.lib shell32.lib comdlg32.lib ole32.lib advapi32.lib
 if errorlevel 1 goto :fail

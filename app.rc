@@ -2,3 +2,4 @@
 #include "resource.h"
 
 IDI_APPICON ICON "app.ico"
+IDR_PDFFONT RCDATA "fonts\\NotoSansArabic-Static.ttf"

@@ -29,7 +29,7 @@ enum {
     // لوحة اليوم
     ID_HOME_PREV = 1100, ID_HOME_NEXT = 1101, ID_HOME_TODAY = 1102, ID_HOME_DATE = 1103,
     ID_HOME_NEW = 1110, ID_HOME_NOWORK = 1111, ID_HOME_PRINT = 1112, ID_HOME_CSV = 1113,
-    ID_HOME_ROW = 1114, ID_HOME_DELETE = 1115,
+    ID_HOME_ROW = 1114, ID_HOME_DELETE = 1115, ID_HOME_PDF = 1116,
     // تسجيل عمل
     ID_NEW_DATE = 1200, ID_NEW_DATE_NEXT = 1201, ID_NEW_SHIFT = 1202, ID_NEW_STATUS = 1203,
     ID_NEW_EQUIP = 1204, ID_NEW_TYPE = 1205, ID_NEW_DESC = 1206, ID_NEW_HOURS = 1207,
@@ -40,6 +40,7 @@ enum {
     ID_LOG_STATUS = 1304, ID_LOG_EXEC = 1305, ID_LOG_SEARCH = 1306,
     ID_LOG_PREV = 1310, ID_LOG_NEXT = 1311, ID_LOG_CSV = 1312, ID_LOG_PRINT = 1313,
     ID_LOG_EDIT = 1314, ID_LOG_DELETE = 1315, ID_LOG_RESTORE = 1316, ID_LOG_TRASH = 1317,
+    ID_LOG_PDF = 1318,
     // تاريخ المعدة
     ID_EQ_PICK = 1400, ID_EQ_NEXT = 1401, ID_EQ_PREV = 1402, ID_EQ_HISTORY = 1403,
     // الإعدادات
@@ -49,7 +50,7 @@ enum {
     ID_SET_BACKUP = 1510, ID_SET_RESTORE = 1511,
     // التقارير
     ID_REP_DATE = 1600, ID_REP_PREV = 1601, ID_REP_NEXT = 1602, ID_REP_TODAY = 1603,
-    ID_REP_PRINT = 1610, ID_REP_CSV = 1611
+    ID_REP_PRINT = 1610, ID_REP_CSV = 1611, ID_REP_PDF = 1612
 };
 
 struct Button {
@@ -307,6 +308,8 @@ void ActNewOrder();
 void ActEditSelectedOrder();
 void ActSaveOrder();
 void ActClearForm();
+bool WriteReportPdf(const wstring& path, const biz::ReportDoc& doc, wstring& err);
+void ActSavePdf();
 void ActDeleteSelectedOrder();
 void ActDeleteSelectedHomeOrder();
 void ActDeleteOrderById(const wstring& id, const wstring& number);

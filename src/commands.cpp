@@ -756,9 +756,9 @@ static wstring LogFilterNote() {
     return s;
 }
 
-void ActLogPrint() {
+static void BuildLogDoc(biz::ReportDoc& doc) {
     App& a = A();
-    biz::ReportDoc doc;
+    doc = biz::ReportDoc();
     doc.title = a.logTrash ? wstring(L"سجل الأعمال — المحذوفات") : wstring(L"سجل الأعمال");
     doc.subtitle = Fmt(L"من %s إلى %s", DateWithDay(a.logFrom).c_str(), DateWithDay(a.logTo).c_str())
                    + LogFilterNote();
@@ -775,6 +775,34 @@ void ActLogPrint() {
     FillReportStats(doc, (int)doc.works.size(), done, running, stopped, hours);
     if (doc.works.empty()) doc.note = L"لا توجد سجلات في الفترة أو الفلاتر المحددة.";
     doc.footer = L"سجل الأعمال اليومية — محطة أبوقير الجديدة · إدارة GIS";
+}
+
+void ActSavePdf() {
+    App& a = A();
+    biz::ReportDoc doc;
+    wstring err;
+    wstring date = a.homeDate;
+    if (a.screen == SC_LOG) {
+        BuildLogDoc(doc);
+        date = a.logTo;
+    } else if (a.screen == SC_REPORTS) {
+        date = a.repDate;
+        if (!biz::BuildDayWorkReport(a.db, date, doc, err)) { ErrorBox(err); return; }
+    } else {
+        if (!biz::BuildDayWorkReport(a.db, date, doc, err)) { ErrorBox(err); return; }
+    }
+    wstring name = L"report-" + date + L".pdf";
+    wstring path;
+    if (!SaveFileDialog(a.hwnd, L"حفظ التقرير PDF", name,
+                        L"PDF Files\0*.pdf\0All Files\0*.*\0", path)) return;
+    if (!WriteReportPdf(path, doc, err)) { ErrorBox(err); return; }
+    ShowExportDone(path);
+}
+
+void ActLogPrint() {
+    App& a = A();
+    biz::ReportDoc doc;
+    BuildLogDoc(doc);
     wstring err;
     wstring path = WriteReportFile(L"report-log", biz::BuildWorkReportHtml(doc), err);
     if (path.empty()) { ErrorBox(err); return; }
@@ -1090,6 +1118,7 @@ void RunCommand(int id) {
     case ID_HOME_PRINT: ActHomePrint(); break;
     case ID_HOME_CSV: ActHomeCsv(); break;
     case ID_HOME_DELETE: ActDeleteSelectedHomeOrder(); break;
+    case ID_HOME_PDF: ActSavePdf(); break;
 
     case ID_NEW_DATE: {
         wstring iso;
@@ -1212,6 +1241,7 @@ void RunCommand(int id) {
         break;
     case ID_LOG_EDIT: ActEditSelectedOrder(); break;
     case ID_LOG_DELETE: ActDeleteSelectedOrder(); break;
+    case ID_LOG_PDF: ActSavePdf(); break;
     case ID_LOG_RESTORE: ActRestoreSelectedOrder(); break;
     case ID_LOG_CSV: ActLogCsv(); break;
     case ID_LOG_PRINT: ActLogPrint(); break;
@@ -1280,6 +1310,7 @@ void RunCommand(int id) {
         break;
     case ID_REP_PRINT: ActReportPrint(); break;
     case ID_REP_CSV: ActReportCsv(); break;
+    case ID_REP_PDF: ActSavePdf(); break;
     default: break;
     }
 }
