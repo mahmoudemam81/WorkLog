@@ -74,6 +74,31 @@ bool HasArabic(const wstring& s) {
 // ---------------- table ----------------
 void Table::Set(const Rect& r, const vector<Column>& c, int hh, int rh) {
     area = r; cols = c; headerH = hh; rowH = rh;
+    // In a narrow window the fixed column widths can add up to more than the table
+    // has, and the rightmost column then falls outside the frame. Take the
+    // difference off every column in proportion to what it can spare, with a floor,
+    // so the whole row stays inside the table.
+    int total = 0;
+    for (size_t i = 0; i < cols.size(); i++) total += S(cols[i].width);
+    if (total <= area.w || total <= 0) return;
+    const int floorW = S(56);
+    int room = 0;
+    for (size_t i = 0; i < cols.size(); i++) {
+        int w = S(cols[i].width);
+        if (w > floorW) room += w - floorW;
+    }
+    if (room <= 0) return;
+    int cut = total - area.w;
+    if (cut > room) cut = room;
+    double sc = A().scale > 0 ? A().scale : 1.0;
+    for (size_t i = 0; i < cols.size(); i++) {
+        int w = S(cols[i].width);
+        if (w <= floorW) continue;
+        int take = (int)((long long)(w - floorW) * cut / room);
+        if (take < 1) take = 1;
+        if (take > w - floorW) take = w - floorW;
+        cols[i].width = (int)((w - take) / sc + 0.5);
+    }
 }
 int Table::RowsVisible() const {
     int body = area.h - headerH;
