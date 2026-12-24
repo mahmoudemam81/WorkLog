@@ -139,6 +139,7 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE hPrev, LPWSTR lpCmdLine, int nCmd
     wstring sizeArg;
     wstring textModeArg;
     wstring shotSizeArg;
+    wstring xlsxTestPath;
     bool shotMode = false;
     for (int i = 1; i < argc; i++) {
         if (lstrcmpiW(argv[i], L"--screenshots") == 0 && i + 1 < argc) {
@@ -175,7 +176,38 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE hPrev, LPWSTR lpCmdLine, int nCmd
         } else if (lstrcmpiW(argv[i], L"--shotsize") == 0 && i + 1 < argc) {
             shotSizeArg = argv[i + 1];
             i++;
+        } else if (lstrcmpiW(argv[i], L"--xlsxtest") == 0 && i + 1 < argc) {
+            xlsxTestPath = argv[i + 1];
+            i++;
         }
+    }
+    if (!xlsxTestPath.empty()) {
+        // a headless export of text full of XML trouble: & < > " ' / \ and a
+        // newline, plus a control character the writer must drop. CI parses the
+        // result with a real XML parser.
+        biz::ReportDoc doc;
+        doc.title = L"تقرير الأعمال اليومي";
+        doc.subtitle = L"محطة أبوقير الجديدة · إدارة GIS";
+        biz::ReportWork w;
+        w.number = L"WO-0001";
+        w.date = L"2026-12-24";
+        w.equipment = L"S&T <المحول> \"الرئيسي\"";
+        w.type = L"وقائي";
+        w.status = L"متوقف";
+        w.shift = L"صباحية A";
+        w.executors = L"أحمد سامي عبد الله، كريم فؤاد محمود";
+        w.hours = L"3.5";
+        w.description = L"تأكيد توريد من شركة S&T عبر بوابة 21/24 \"خطة الصيانة\" "
+                        L"<PM-2026/12> و'علامة اقتباس' وشرطة عكسية \\ ثم ";
+        w.description += wstring(1, (wchar_t)0x01);
+        w.description += L" سطر جديد:\nالسطر الثاني — أرقام 123 ونهاية";
+        w.stopReason = L"انتظار قطعة <الغيار> بنسبة 100%";
+        doc.works.push_back(w);
+        wstring err;
+        if (!WriteXlsxReport(xlsxTestPath, doc, L"", L"2026-12-24", L"2026-12-24", err)) {
+            return 1;
+        }
+        return 0;
     }
     if (!textModeArg.empty()) ui::SetTextMode(_wtoi(textModeArg.c_str()));
     if (!shotSizeArg.empty()) {

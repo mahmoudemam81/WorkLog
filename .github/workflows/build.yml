@@ -277,6 +277,21 @@ jobs:
           if ($raw -notmatch '>\s*<0644(0622|0623|0625|0627)>') { throw 'no lam-alef ligature reached the PDF text layer' }
           Get-ChildItem $dir | ForEach-Object { Write-Host ("  " + $_.Name + " " + $_.Length) }
 
+      - name: Excel file that Excel itself accepts (strict XML + schema order)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $dir = "dist\native\screens\xlsx-test"
+          New-Item -ItemType Directory -Force -Path $dir | Out-Null
+          $out = Join-Path (Resolve-Path $dir) 'escape-test.xlsx'
+          if (Test-Path $out) { Remove-Item $out }
+          $p = Start-Process -FilePath 'dist\native\WorkLog.exe' -ArgumentList '--xlsxtest',$out -PassThru -Wait
+          Write-Host ("xlsxtest exit " + $p.ExitCode)
+          if (-not (Test-Path $out)) { throw 'the escape test xlsx was not produced' }
+          python --version
+          python tools\check_xlsx.py "dist\native\screens\report\report-demo.xlsx" $out
+          if ($LASTEXITCODE -ne 0) { throw 'the xlsx failed the strict XML / schema check' }
+
       - name: Commit exe + screenshots to dist/native
         shell: pwsh
         run: |

@@ -101,19 +101,37 @@ struct Zip {
     }
 };
 
+// Text goes into the XML as UTF-8 with every character XML 1.0 allows and
+// nothing else: & < > " ' are escaped, tab/newline/return stay (they are legal),
+// and every other control character is dropped. Excel refuses the whole sheet
+// otherwise, with a «repair» prompt instead of the report.
 std::string Xml(const wstring& s) {
     std::string u = WToUtf8(s);
     std::string o;
     for (size_t i = 0; i < u.size(); i++) {
-        char c = u[i];
+        unsigned char c = (unsigned char)u[i];
         if (c == '&') o += "&amp;";
         else if (c == '<') o += "&lt;";
         else if (c == '>') o += "&gt;";
         else if (c == '"') o += "&quot;";
-        else if ((unsigned char)c < 0x20) o += ' ';
-        else o += c;
+        else if (c == '\'') o += "&apos;";
+        else if (c == '\t' || c == '\n' || c == '\r') o += (char)c;
+        else if (c < 0x20) o += ' ';
+        else o += (char)c;
     }
-    return o;
+    // U+FFFE and U+FFFF are not XML characters either
+    std::string clean;
+    for (size_t i = 0; i < o.size();) {
+        if (i + 2 < o.size() && (unsigned char)o[i] == 0xEF &&
+            (unsigned char)o[i + 1] == 0xBF &&
+            ((unsigned char)o[i + 2] == 0xBE || (unsigned char)o[i + 2] == 0xBF)) {
+            i += 3;
+            continue;
+        }
+        clean += o[i];
+        i++;
+    }
+    return clean;
 }
 
 std::string ColName(int c) {           // 1 -> A
@@ -308,8 +326,10 @@ bool WriteXlsxReport(const wstring& path, const biz::ReportDoc& doc, const wstri
         "<col min=\"8\" max=\"8\" width=\"60\" customWidth=\"1\"/>"
         "</cols>"
         "<sheetData>" + rows + "</sheetData>"
-        "<mergeCells count=\"1\"><mergeCell ref=\"A1:H1\"/></mergeCells>"
+        // CT_Worksheet fixes the order of these elements: autoFilter, then
+        // mergeCells, then pageMargins. Excel rejects the sheet if they swap.
         "<autoFilter ref=\"A3:H" + std::to_string(r - 1) + "\"/>"
+        "<mergeCells count=\"1\"><mergeCell ref=\"A1:H1\"/></mergeCells>"
         "<pageMargins left=\"0.4\" right=\"0.4\" top=\"0.6\" bottom=\"0.6\" header=\"0.3\" footer=\"0.3\"/>"
         "</worksheet>";
 
