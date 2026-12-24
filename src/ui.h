@@ -224,6 +224,7 @@ void LoadAllLists();
 
 // interaction
 void OnClick(int x, int y, bool right);
+int HitTestId(int x, int y);   // the button under a point, the same rule OnClick uses
 void OnDoubleClick(int x, int y);
 void OnMouseMove(int x, int y);
 void OnWheel(int delta);

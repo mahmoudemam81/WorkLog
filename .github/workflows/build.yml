@@ -190,6 +190,25 @@ jobs:
           $shots | ForEach-Object { Write-Host ("  " + $_.Name + " " + $_.Length) }
           if ($shots.Count -lt 2) { throw 'the two form date screenshots were not produced' }
 
+      - name: Real window shots (لوحة اليوم والسجل عند 1280 و980)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $dir = "dist\native\screens\window"
+          New-Item -ItemType Directory -Force -Path $dir | Out-Null
+          foreach ($sc in @('home', 'log')) {
+            foreach ($sz in @('1280x820', '980x680')) {
+              $out = Join-Path $dir ("$sc-$sz.png")
+              $p = Start-Process -FilePath 'dist\native\WorkLog.exe' -ArgumentList '--windowshot',$out,'--screen',$sc,'--size',$sz -PassThru
+              if (-not $p.WaitForExit(120000)) {
+                Stop-Process -Id $p.Id -Force
+                throw "window shot $sc $sz did not finish"
+              }
+              if (-not (Test-Path $out)) { throw "window shot $sc $sz was not produced" }
+            }
+          }
+          Get-ChildItem $dir | ForEach-Object { Write-Host ("  " + $_.Name + " " + $_.Length) }
+
       - name: Printed report with a very long description (HTML + PDF)
         shell: pwsh
         run: |

@@ -99,6 +99,25 @@ static void RunScreenshots(const wstring& folder) {
     RenderScreenToPng(JoinPath(folder, L"screen-4-equipment.png"));
 }
 
+static int ScreenFromArg(const wstring& s) {
+    if (s == L"home") return SC_HOME;
+    if (s == L"new") return SC_NEW;
+    if (s == L"log") return SC_LOG;
+    if (s == L"equipment") return SC_EQUIPMENT;
+    if (s == L"settings") return SC_SETTINGS;
+    if (s == L"reports") return SC_REPORTS;
+    return SC_HOME;
+}
+
+static bool ScreenSizeFromArg(const wstring& s, int& w, int& h) {
+    size_t x = s.find(L'x');
+    if (x == wstring::npos) x = s.find(L'X');
+    if (x == wstring::npos) return false;
+    w = (int)wcstol(s.substr(0, x).c_str(), nullptr, 10);
+    h = (int)wcstol(s.substr(x + 1).c_str(), nullptr, 10);
+    return w > 300 && h > 300;
+}
+
 int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE hPrev, LPWSTR lpCmdLine, int nCmdShow) {
     (void)hPrev; (void)lpCmdLine; (void)nCmdShow;
     HANDLE mutex = CreateMutexW(nullptr, TRUE, L"WorkLogNativeWin32_SingleInstance");
@@ -116,6 +135,8 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE hPrev, LPWSTR lpCmdLine, int nCmd
     wstring dialogShotFolder;
     wstring formShotFolder;
     wstring reportDemoFolder;
+    wstring screenArg;
+    wstring sizeArg;
     bool shotMode = false;
     for (int i = 1; i < argc; i++) {
         if (lstrcmpiW(argv[i], L"--screenshots") == 0 && i + 1 < argc) {
@@ -139,6 +160,12 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE hPrev, LPWSTR lpCmdLine, int nCmd
             i++;
         } else if (lstrcmpiW(argv[i], L"--reportdemo") == 0 && i + 1 < argc) {
             reportDemoFolder = argv[i + 1];
+            i++;
+        } else if (lstrcmpiW(argv[i], L"--screen") == 0 && i + 1 < argc) {
+            screenArg = argv[i + 1];
+            i++;
+        } else if (lstrcmpiW(argv[i], L"--size") == 0 && i + 1 < argc) {
+            sizeArg = argv[i + 1];
             i++;
         }
     }
@@ -297,6 +324,22 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE hPrev, LPWSTR lpCmdLine, int nCmd
         }
         CaptureWindow(JoinPath(formShotFolder, L"form-from-tab.png"));
     } else if (!windowShotPath.empty()) {
+        if (!sizeArg.empty() && a.hwnd) {
+            int w = 0, h = 0;
+            if (ScreenSizeFromArg(sizeArg, w, h)) {
+                ShowWindow(a.hwnd, SW_RESTORE);
+                RECT r = { 0, 0, w, h };
+                AdjustWindowRectEx(&r, WS_OVERLAPPEDWINDOW, FALSE, 0);
+                SetWindowPos(a.hwnd, nullptr, 0, 0, r.right - r.left, r.bottom - r.top,
+                             SWP_NOZORDER | SWP_NOACTIVATE);
+            }
+        }
+        if (!screenArg.empty()) {
+            SeedDemoData();
+            a.homeDate = IsIsoDate(dateArg) ? dateArg : TodayIso();
+            a.repDate = a.homeDate;
+            Navigate(ScreenFromArg(screenArg));
+        }
         DWORD until = GetTickCount() + 700;
         MSG m;
         while (GetTickCount() < until) {

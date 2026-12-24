@@ -94,21 +94,24 @@ void LayoutScreen(int screen) {
     switch (screen) {
     case SC_HOME: {
         int y = c.y;
-        AddButton(ID_HOME_PREV, Rect(c.right() - S(34), y, S(34), bh), L"›", 1);
-        AddButton(ID_HOME_DATE, Rect(c.right() - S(34) - gap - S(240), y, S(240), bh),
-                  ArabicLongDate(a.homeDate), 5);
-        AddButton(ID_HOME_NEXT, Rect(c.right() - S(34) - gap - S(240) - gap - S(34), y, S(34), bh), L"‹", 1);
-        int x = c.right() - S(34) - gap - S(240) - gap - S(34);
-        AddButton(ID_HOME_TODAY, Rect(x - gap - S(80), y, S(80), bh), L"اليوم", 3);
-        int x2 = x - gap - S(80);
-        AddButton(ID_HOME_NEW, Rect(x2 - gap - S(130), y, S(130), bh), L"تسجيل عمل", 0);
-        AddButton(ID_HOME_NOWORK, Rect(x2 - gap - S(130) - gap - S(130), y, S(130), bh), L"لا يوجد أعمال", 1);
+        // file actions get their own row: sharing one row with the date and the
+        // day actions made «حذف» sit on «لا يوجد أعمال» on a narrow window
         AddButton(ID_HOME_CSV, Rect(c.x, y, S(110), bh), L"تصدير CSV", 3);
         AddButton(ID_HOME_PRINT, Rect(c.x + S(110) + gap, y, S(90), bh), L"طباعة", 3);
-        // a work recorded by mistake is deleted right here, not only in the log
         AddButton(ID_HOME_DELETE, Rect(c.x + S(110) + gap * 2 + S(90), y, S(90), bh), L"حذف", 2);
 
-        int cy = y + bh + gap;
+        int y2 = y + bh + gap;
+        AddButton(ID_HOME_PREV, Rect(c.right() - S(34), y2, S(34), bh), L"›", 1);
+        AddButton(ID_HOME_DATE, Rect(c.right() - S(34) - gap - S(240), y2, S(240), bh),
+                  ArabicLongDate(a.homeDate), 5);
+        AddButton(ID_HOME_NEXT, Rect(c.right() - S(34) - gap - S(240) - gap - S(34), y2, S(34), bh), L"‹", 1);
+        int x = c.right() - S(34) - gap - S(240) - gap - S(34);
+        AddButton(ID_HOME_TODAY, Rect(x - gap - S(80), y2, S(80), bh), L"اليوم", 3);
+        int x2 = x - gap - S(80);
+        AddButton(ID_HOME_NEW, Rect(x2 - gap - S(130), y2, S(130), bh), L"تسجيل عمل", 0);
+        AddButton(ID_HOME_NOWORK, Rect(x2 - gap - S(130) - gap - S(130), y2, S(130), bh), L"لا يوجد أعمال", 1);
+
+        int cy = y2 + bh + gap;
         int cardW = (c.w - gap * 3) / 4;
         for (int i = 0; i < 4; i++) {
             g_homeCards[i] = Rect(c.x + c.w - (cardW + gap) * (i + 1) + gap, cy, cardW, S(84));
@@ -183,7 +186,11 @@ void LayoutScreen(int screen) {
     }
     case SC_LOG: {
         int y = c.y;
-        int w1 = (c.w - gap * 3) / 4;
+        // the file buttons own the left edge; the four filters share what is left,
+        // so the last filter can never sit on top of «تصدير CSV» or «طباعة»
+        int leftW = S(110) + gap + S(90) + gap;
+        int w1 = (c.w - leftW - gap * 3) / 4;
+        if (w1 < S(120)) w1 = S(120);
         AddButton(ID_LOG_FROM, Rect(c.right() - w1, y + S(20), w1, bh), ArabicLongDate(a.logFrom), 5);
         AddButton(ID_LOG_TO, Rect(c.right() - w1 * 2 - gap, y + S(20), w1, bh), ArabicLongDate(a.logTo), 5);
         g_logFromRect = Rect(c.right() - w1, y + S(20), w1, bh);

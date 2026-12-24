@@ -311,17 +311,21 @@ void SelectSettingsRow(int section, int row) {
 }
 
 // ---------------- click handling ----------------
+int HitTestId(int x, int y) {
+    App& a = A();
+    for (size_t i = 0; i < a.buttons.size(); i++) {
+        if (a.buttons[i].enabled && a.buttons[i].r.Has(x, y)) return a.buttons[i].id;
+    }
+    return 0;
+}
+
 void OnClick(int x, int y, bool right) {
     App& a = A();
     (void)right;
     int tab = TabAt(x, y);
     if (tab >= 0) { Navigate(tab); return; }
-    for (size_t i = 0; i < a.buttons.size(); i++) {
-        if (a.buttons[i].enabled && a.buttons[i].r.Has(x, y)) {
-            RunCommand(a.buttons[i].id);
-            return;
-        }
-    }
+    int hit = HitTestId(x, y);
+    if (hit != 0) { RunCommand(hit); return; }
     // the settings screen has three lists of its own
     if (a.screen == SC_SETTINGS) {
         if (a.setEqTable.area.Has(x, y)) {

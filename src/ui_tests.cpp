@@ -422,6 +422,76 @@ void TestNoFieldCoversButton() {
     Navigate(SC_HOME);
 }
 
+// ---- 8c) buttons may not overlap each other, at the real window sizes ----
+void TestButtonsDontOverlap() {
+    App& a = A();
+    int oldW = a.width, oldH = a.height;
+    int sizes[3][2] = { { 1280, 820 }, { 980, 680 }, { 1600, 900 } };
+    bool ok = true;
+    wstring bad;
+    int pairs = 0;
+    for (int s = 0; s < 3; s++) {
+        a.width = sizes[s][0];
+        a.height = sizes[s][1];
+        for (int scr = 0; scr < SC_COUNT; scr++) {
+            Navigate(scr);
+            ComputeFrame();
+            LayoutScreen(scr);
+            for (size_t i = 0; i < a.buttons.size(); i++) {
+                for (size_t k = i + 1; k < a.buttons.size(); k++) {
+                    pairs++;
+                    if (Overlaps(a.buttons[i].r, a.buttons[k].r)) {
+                        ok = false;
+                        bad += Fmt(L"%dx%d scr%d btn%d/btn%d ", a.width, a.height, scr,
+                                   a.buttons[i].id, a.buttons[k].id);
+                    }
+                }
+            }
+        }
+    }
+    a.width = oldW;
+    a.height = oldH;
+    Navigate(SC_HOME);
+    Check(ok && pairs > 50, L"مفيش زرين متراكبين في أي شاشة (1280 و980 و1600)",
+          Fmt(L"pairs=%d bad=%ls", pairs, bad.c_str()));
+}
+
+// ---- 8d) clicking the middle of a button must run that same button ----
+void TestEveryButtonHitsItself() {
+    App& a = A();
+    int oldW = a.width, oldH = a.height;
+    int sizes[3][2] = { { 1280, 820 }, { 980, 680 }, { 1600, 900 } };
+    bool ok = true;
+    wstring bad;
+    int total = 0;
+    for (int s = 0; s < 3; s++) {
+        a.width = sizes[s][0];
+        a.height = sizes[s][1];
+        for (int scr = 0; scr < SC_COUNT; scr++) {
+            Navigate(scr);
+            ComputeFrame();
+            LayoutScreen(scr);
+            vector<Button> list = a.buttons;
+            for (size_t i = 0; i < list.size(); i++) {
+                int cx = list[i].r.x + list[i].r.w / 2;
+                int cy = list[i].r.y + list[i].r.h / 2;
+                total++;
+                int hit = HitTestId(cx, cy);
+                if (hit != list[i].id) {
+                    ok = false;
+                    bad += Fmt(L"%dx%d scr%d btn%d->%d ", a.width, a.height, scr,
+                               list[i].id, hit);
+                }
+            }
+        }
+    }
+    a.width = oldW;
+    a.height = oldH;
+    Navigate(SC_HOME);
+    Check(ok && total > 50, L"كل زر بيتداس على نصّه بينفّذ نفسه مش زر تاني",
+          Fmt(L"total=%d bad=%ls", total, bad.c_str()));
+}
+
 // ---- 9) every button on every screen runs without breaking the screen ----
 void TestAllButtons() {
     App& a = A();
@@ -495,6 +565,8 @@ int RunUiSelfTests(const wstring& reportPath, wstring& out) {
     TestFormResetsAfterSave();
     TestHomeDateToForm();
     TestNoFieldCoversButton();
+    TestButtonsDontOverlap();
+    TestEveryButtonHitsItself();
     TestAllButtons();
     out = g_out;
     out += L"===========================================================\r\n";
